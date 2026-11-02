@@ -8,7 +8,7 @@ import type {
   ActionsRegistryService,
 } from '@backstage/backend-plugin-api/alpha';
 import { parseEntityRef, stringifyEntityRef } from '@backstage/catalog-model';
-import { InputError, NotAllowedError } from '@backstage/errors';
+import { InputError, NotAllowedError, NotFoundError } from '@backstage/errors';
 import {
   AuthorizeResult,
   type BasicPermission,
@@ -22,6 +22,7 @@ import {
 import { randomUUID } from 'crypto';
 import type { DynamicCheckRegistry } from './DynamicCheckRegistry';
 import { dryRunCheck, type CheckEvaluation } from './dryRun';
+import type { CheckProblem } from './validation';
 
 type Zod = Parameters<
   ActionsRegistryActionOptions<any, any>['schema']['input']
@@ -35,7 +36,12 @@ const entityRefSchema = (z: Zod) =>
   z
     .string()
     .min(1)
-    .describe('Entity ref of the component to use, e.g. component:default/my-service');
+    .describe(
+      'Entity ref of the component to use, e.g. component:default/my-service',
+    );
+
+const checkIdSchema = (z: Zod) =>
+  z.string().min(1).describe('Check id from list_checks');
 
 // Input schemas must stay valid for OpenAI strict function calling, which
 // the Portal Assistant turns on for every tool: every field required (no
@@ -43,14 +49,21 @@ const entityRefSchema = (z: Zod) =>
 // why rule.conditions travels as a JSON string. See actions.test.ts.
 const checkInputSchema = (z: Zod) =>
   z.object({
-    name: z.string().min(1).describe('Short check name, e.g. "Repo not archived"'),
+    name: z
+      .string()
+      .min(1)
+      .describe('Short check name, e.g. "Repo not archived"'),
     description: z
       .string()
-      .describe('What the check verifies; use an empty string if there is none'),
+      .describe(
+        'What the check verifies; use an empty string if there is none',
+      ),
     factIds: z
       .array(z.string())
       .min(1)
-      .describe('Fact retriever ids the rule reads facts from (see list_fact_schemas)'),
+      .describe(
+        'Fact retriever ids the rule reads facts from (see list_fact_schemas)',
+      ),
     rule: z
       .object({
         conditions: z
@@ -77,14 +90,13 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
 
 /**
- * Parses the JSON-string conditions into a draft check. Errors are
- * InputErrors with a fix-it hint, so an agent can correct its call instead
- * of retrying blindly.
+ * Parses JSON-string conditions. Errors are InputErrors with a fix-it hint,
+ * so an agent can correct its call instead of retrying blindly.
  */
-function toDraftCheck(input: CheckToolInput): DraftCheck {
+function parseConditions(raw: string): DraftCheck['rule']['conditions'] {
   let conditions: unknown;
   try {
-    conditions = JSON.parse(input.rule.conditions);
+    conditions = JSON.parse(raw);
   } catch (err) {
     throw new InputError(
       `rule.conditions is not valid JSON: ${(err as Error).message}`,
@@ -108,13 +120,25 @@ function toDraftCheck(input: CheckToolInput): DraftCheck {
         'e.g. {"all":[{"fact":"githubIsArchived","operator":"equal","value":false}]}',
     );
   }
+  return conditions as DraftCheck['rule']['conditions'];
+}
+
+/** The tool input as a draft check. */
+function toDraftCheck(input: CheckToolInput): DraftCheck {
   return {
     type: 'json-rules-engine',
     name: input.name,
     description: input.description,
     factIds: input.factIds,
-    rule: { conditions } as DraftCheck['rule'],
+    rule: { conditions: parseConditions(input.rule.conditions) },
   };
+}
+
+/** A problem with the condition it points at, so an agent can fix that one. */
+function describeProblem(problem: CheckProblem): string {
+  return problem.path
+    ? `${problem.message} (at ${problem.path})`
+    : problem.message;
 }
 
 function toEntityRef(entity: string): string {
@@ -160,15 +184,26 @@ export interface CheckActionsOptions {
  *
  * Permissions: a signed-in user gets exactly the REST routes' checks. A
  * service caller (e.g. the Portal Assistant's static token, which carries no
- * user) may only read and dry-run — nothing it does is saved. Temporary until
- * the assistant can call as the user.
+ * user) may only read, validate and dry-run — nothing it does is saved. The
+ * write actions (create, update, publish, unpublish) need a user, so they only
+ * work when the assistant calls on behalf of the signed-in user.
+ *
+ * Validation: update and publish run the same CheckValidator as the REST
+ * routes. update_check is stricter than PUT and refuses a rule with problems
+ * even for a draft.
  *
  * Every action sets readOnly/destructive/idempotent explicitly: an action
  * with no attributes is treated as destructive.
  */
 export function registerCheckActions(options: CheckActionsOptions) {
-  const { actionsRegistry, registry, catalog, auth, permissions, getEvaluation } =
-    options;
+  const {
+    actionsRegistry,
+    registry,
+    catalog,
+    auth,
+    permissions,
+    getEvaluation,
+  } = options;
 
   async function requireAccess(
     credentials: BackstageCredentials,
@@ -191,16 +226,44 @@ export function registerCheckActions(options: CheckActionsOptions) {
       allowService
         ? 'This tool requires a signed-in user or service credentials.'
         : 'Saving checks requires a signed-in user with permission to manage checks; ' +
-            'the assistant can only read and dry-run.',
+          'the assistant can only read and dry-run.',
     );
   }
 
   function requireEvaluation(): CheckEvaluation {
     const evaluation = getEvaluation();
     if (!evaluation) {
-      throw new InputError('Check evaluation is not ready yet; try again shortly.');
+      throw new InputError(
+        'Check evaluation is not ready yet; try again shortly.',
+      );
     }
     return evaluation;
+  }
+
+  /**
+   * Refuses a check that can't be evaluated against the current facts. The
+   * same validator backs the REST validate, update and publish routes.
+   */
+  async function requireEvaluable(check: TechInsightJsonRuleCheck) {
+    const problems = await requireEvaluation().validator.problemsOf(check);
+    if (problems.length > 0) {
+      throw new InputError(
+        `The check can't be evaluated: ${problems
+          .map(describeProblem)
+          .join(' ')}`,
+      );
+    }
+  }
+
+  async function getExisting(id: string): Promise<TechInsightJsonRuleCheck> {
+    try {
+      return await registry.get(id);
+    } catch (error) {
+      if (error instanceof NotFoundError) {
+        throw new InputError(`No check with id "${id}"; use list_checks.`);
+      }
+      throw error;
+    }
   }
 
   actionsRegistry.register({
@@ -252,7 +315,10 @@ export function registerCheckActions(options: CheckActionsOptions) {
     description:
       'Returns one tech-insights check by id, including its full json-rules-engine rule and its status (draft or published).',
     schema: {
-      input: z => z.object({ id: z.string().min(1).describe('Check id from list_checks') }),
+      input: z =>
+        z.object({
+          id: z.string().min(1).describe('Check id from list_checks'),
+        }),
       output: z =>
         z.object({
           check: z.object({
@@ -272,7 +338,9 @@ export function registerCheckActions(options: CheckActionsOptions) {
       });
       const check = (await registry.listAll()).find(c => c.id === input.id);
       if (!check) {
-        throw new InputError(`No check with id "${input.id}"; use list_checks.`);
+        throw new InputError(
+          `No check with id "${input.id}"; use list_checks.`,
+        );
       }
       return {
         output: {
@@ -300,7 +368,9 @@ export function registerCheckActions(options: CheckActionsOptions) {
         z.object({
           ids: z
             .array(z.string())
-            .describe('Fact retriever ids to limit the result to; an empty array returns all'),
+            .describe(
+              'Fact retriever ids to limit the result to; an empty array returns all',
+            ),
         }),
       output: z => z.object({ schemas: z.array(z.record(z.unknown())) }),
     },
@@ -328,7 +398,10 @@ export function registerCheckActions(options: CheckActionsOptions) {
       input: z =>
         z.object({
           entityRef: entityRefSchema(z),
-          factIds: z.array(z.string()).min(1).describe('Fact retriever ids to read'),
+          factIds: z
+            .array(z.string())
+            .min(1)
+            .describe('Fact retriever ids to read'),
         }),
       output: z => z.object({ facts: z.record(z.unknown()) }),
     },
@@ -392,7 +465,10 @@ export function registerCheckActions(options: CheckActionsOptions) {
         entityRef,
         evaluation: requireEvaluation(),
       });
-      const reasons = result.reasons.map(({ code, message }) => ({ code, message }));
+      const reasons = result.reasons.map(({ code, message }) => ({
+        code,
+        message,
+      }));
       const reasonText = reasons.map(r => r.message).join(' ');
 
       // A rule tech-insights can't evaluate (unknown fact, bad operator) is
@@ -411,10 +487,14 @@ export function registerCheckActions(options: CheckActionsOptions) {
       const summary =
         result.status === 'not-applicable'
           ? `The check does not apply to ${entityRef}: ${reasonText} ` +
-            'Report this; do not change the rule\'s meaning.'
+            "Report this; do not change the rule's meaning."
           : `The check was evaluated successfully: ${entityRef} ` +
-            `${result.status === 'passed' ? 'MEETS' : 'does NOT meet'} this rule` +
-            `${values ? ` (${values})` : ''}. This is the final result — report it; ` +
+            `${
+              result.status === 'passed' ? 'MEETS' : 'does NOT meet'
+            } this rule` +
+            `${
+              values ? ` (${values})` : ''
+            }. This is the final result — report it; ` +
             'do not change the rule to make it pass.';
       return {
         output: {
@@ -452,7 +532,139 @@ export function registerCheckActions(options: CheckActionsOptions) {
         ...toDraftCheck(input),
         id: randomUUID(),
       });
-      return { output: { id: created.id, name: created.name, status: 'draft' as const } };
+      return {
+        output: {
+          id: created.id,
+          name: created.name,
+          status: 'draft' as const,
+        },
+      };
+    },
+  });
+
+  actionsRegistry.register({
+    name: 'validate_check',
+    title: 'Validate check rule',
+    description:
+      'Reports every problem that stops a rule from being evaluated: an invalid shape or operator, an unknown fact ' +
+      'retriever, or a fact the selected retrievers do not provide. Each problem names the condition it points at. ' +
+      'Nothing is saved. Use it to check an edited rule when no component is named to dry-run against.',
+    schema: {
+      input: z =>
+        z.object({
+          factIds: checkInputSchema(z).shape.factIds,
+          rule: checkInputSchema(z).shape.rule,
+        }),
+      output: z =>
+        z.object({
+          valid: z.boolean(),
+          problems: z.array(z.string()).describe('One line per problem'),
+        }),
+    },
+    attributes: { readOnly: true, destructive: false, idempotent: true },
+    action: async ({ input, credentials }) => {
+      await requireAccess(credentials, dynamicCheckManagePermission, {
+        allowService: true,
+      });
+      const problems = await requireEvaluation().validator.problemsOf({
+        type: 'json-rules-engine',
+        name: '',
+        factIds: input.factIds,
+        rule: { conditions: parseConditions(input.rule.conditions) },
+      });
+      return {
+        output: {
+          valid: problems.length === 0,
+          problems: problems.map(describeProblem),
+        },
+      };
+    },
+  });
+
+  actionsRegistry.register({
+    name: 'update_check',
+    title: 'Update check',
+    description:
+      'Replaces the name, description, fact retrievers and rule of an existing check; every other field (category, ' +
+      'tier, how to pass, links) is kept. The rule must be valid. A published check changes for every entity at once. ' +
+      'Requires a signed-in user who may manage checks.',
+    schema: {
+      input: z => checkInputSchema(z).extend({ id: checkIdSchema(z) }),
+      output: z =>
+        z.object({
+          id: z.string(),
+          name: z.string(),
+          status: z.enum(['draft', 'published']),
+        }),
+    },
+    attributes: { readOnly: false, destructive: false, idempotent: true },
+    action: async ({ input, credentials }) => {
+      await requireAccess(credentials, dynamicCheckManagePermission, {
+        allowService: false,
+      });
+      const existing = await getExisting(input.id);
+      const draft = toDraftCheck(input);
+      const updated: TechInsightJsonRuleCheck = {
+        ...existing,
+        ...draft,
+        id: input.id,
+        rule: { ...existing.rule, conditions: draft.rule.conditions },
+      };
+      // Stricter than the REST route, which saves drafts with problems while
+      // a person is still editing: the assistant never saves a broken rule.
+      await requireEvaluable(updated);
+      await registry.update(input.id, updated);
+      return {
+        output: {
+          id: input.id,
+          name: updated.name,
+          status: await registry.getStatus(input.id),
+        },
+      };
+    },
+  });
+
+  actionsRegistry.register({
+    name: 'publish_check',
+    title: 'Publish check',
+    description:
+      'Publishes a check so it is evaluated for every entity it applies to and counts towards their scores. ' +
+      'The check must be valid. Requires a signed-in user who may manage checks.',
+    schema: {
+      input: z => z.object({ id: checkIdSchema(z) }),
+      output: z => z.object({ id: z.string(), status: z.literal('published') }),
+    },
+    // Destructive: every entity's scores change at once.
+    attributes: { readOnly: false, destructive: true, idempotent: true },
+    action: async ({ input, credentials }) => {
+      await requireAccess(credentials, dynamicCheckManagePermission, {
+        allowService: false,
+      });
+      await requireEvaluable(await getExisting(input.id));
+      await registry.publish(input.id);
+      return { output: { id: input.id, status: 'published' as const } };
+    },
+  });
+
+  actionsRegistry.register({
+    name: 'unpublish_check',
+    title: 'Unpublish check',
+    description:
+      'Turns a published check back into a draft, so it stops being evaluated and drops out of every score. ' +
+      'Requires a signed-in user who may manage checks.',
+    schema: {
+      input: z => z.object({ id: checkIdSchema(z) }),
+      output: z => z.object({ id: z.string(), status: z.literal('draft') }),
+    },
+    // Destructive: every entity's scores change at once.
+    attributes: { readOnly: false, destructive: true, idempotent: true },
+    action: async ({ input, credentials }) => {
+      await requireAccess(credentials, dynamicCheckManagePermission, {
+        allowService: false,
+      });
+      await getExisting(input.id);
+      await registry.unpublish(input.id);
+      return { output: { id: input.id, status: 'draft' as const } };
     },
   });
 }

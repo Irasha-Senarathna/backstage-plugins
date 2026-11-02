@@ -1,6 +1,7 @@
 import type { BackstageCredentials } from '@backstage/backend-plugin-api';
 import { mockCredentials, mockServices } from '@backstage/backend-test-utils';
 import { actionsRegistryServiceMock } from '@backstage/backend-test-utils/alpha';
+import { NotFoundError } from '@backstage/errors';
 import { AuthorizeResult } from '@backstage/plugin-permission-common';
 import { registerCheckActions } from './actions';
 import { dryRunCheck } from './dryRun';
@@ -33,15 +34,44 @@ const draftCheck = {
 const user = mockCredentials.user();
 const agent = mockCredentials.service('external:mcp-dev');
 
+// A saved check with the fields the write actions must not touch.
+const savedCheck = {
+  ...draftCheck,
+  id: 'c1',
+  name: 'Repo must be public',
+  rule: {
+    conditions: {
+      all: [{ fact: 'githubVisibility', operator: 'equal', value: 'public' }],
+    },
+  },
+  metadata: {
+    category: 'security',
+    rank: 2,
+    solution: 'Make the repo public.',
+  },
+  links: [{ title: 'Docs', url: 'https://example.com' }],
+};
+
 function setup({ allow = true }: { allow?: boolean } = {}) {
   const registry = {
     listAll: jest.fn(),
     register: jest.fn(async (check: any) => check),
+    get: jest.fn(async (id: string) => {
+      if (id !== savedCheck.id) {
+        throw new NotFoundError(`Check '${id}' is not registered.`);
+      }
+      return savedCheck;
+    }),
+    getStatus: jest.fn(async () => 'draft'),
+    update: jest.fn(async (_id: string, check: any) => check),
+    publish: jest.fn(async () => undefined),
+    unpublish: jest.fn(async () => undefined),
   };
   const store = {
     getLatestSchemas: jest.fn(),
     getLatestFactsByIds: jest.fn(),
   };
+  const validator = { problemsOf: jest.fn(async (): Promise<any[]> => []) };
   const catalog = {
     getEntityByRef: jest.fn(async () => ({ kind: 'Component' })),
   };
@@ -59,16 +89,39 @@ function setup({ allow = true }: { allow?: boolean } = {}) {
     catalog: catalog as any,
     auth: mockServices.auth(),
     permissions,
-    getEvaluation: () => ({ store, checker: {} }) as any,
+    getEvaluation: () => ({ store, validator, checker: {} } as any),
   });
   const invoke = (
     name: string,
     input: object,
     credentials: BackstageCredentials = agent,
   ) =>
-    actionsRegistry.invoke({ id: `test:${name}`, input: input as any, credentials });
-  return { actionsRegistry, registry, store, catalog, permissions, invoke };
+    actionsRegistry.invoke({
+      id: `test:${name}`,
+      input: input as any,
+      credentials,
+    });
+  return {
+    actionsRegistry,
+    registry,
+    store,
+    validator,
+    catalog,
+    permissions,
+    invoke,
+  };
 }
+
+const unknownFact = {
+  code: 'unknown-fact',
+  fact: 'repoVisibility',
+  message: 'No registered fact retriever provides a fact named repoVisibility.',
+};
+const badOperator = {
+  code: 'invalid-rule',
+  path: '/conditions/all/0/operator',
+  message: "The rule can't be evaluated: Unknown operator: equals",
+};
 
 /**
  * Collects violations of OpenAI strict function calling rules, which the
@@ -92,7 +145,9 @@ function strictModeViolations(schema: any, path = '$'): string[] {
       .filter(k => !required.has(k))
       .forEach(k => errors.push(`${path}.${k}: must be required`));
     keys.forEach(k =>
-      errors.push(...strictModeViolations(schema.properties[k], `${path}.${k}`)),
+      errors.push(
+        ...strictModeViolations(schema.properties[k], `${path}.${k}`),
+      ),
     );
   }
   if (schema.type === 'array') {
@@ -111,13 +166,22 @@ describe('registerCheckActions', () => {
       [...actionsRegistry.actions.values()].map(a => [a.name, a.attributes]),
     );
     const readOnly = { readOnly: true, destructive: false, idempotent: true };
+    const changesScores = {
+      readOnly: false,
+      destructive: true,
+      idempotent: true,
+    };
     expect(attributes).toEqual({
       list_checks: readOnly,
       get_check: readOnly,
       list_fact_schemas: readOnly,
       get_entity_facts: readOnly,
       dry_run_check: readOnly,
+      validate_check: readOnly,
       create_check: { readOnly: false, destructive: false, idempotent: false },
+      update_check: { readOnly: false, destructive: false, idempotent: true },
+      publish_check: changesScores,
+      unpublish_check: changesScores,
     });
   });
 
@@ -156,9 +220,9 @@ describe('registerCheckActions', () => {
     it('rejects callers with no credentials', async () => {
       const { invoke } = setup();
 
-      await expect(invoke('list_checks', {}, mockCredentials.none())).rejects.toThrow(
-        /signed-in user or service/,
-      );
+      await expect(
+        invoke('list_checks', {}, mockCredentials.none()),
+      ).rejects.toThrow(/signed-in user or service/);
     });
 
     it('never lets a service caller save a check', async () => {
@@ -178,19 +242,72 @@ describe('registerCheckActions', () => {
       );
       expect(registry.register).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['update_check', { ...toolCheck, id: 'c1' }],
+      ['publish_check', { id: 'c1' }],
+      ['unpublish_check', { id: 'c1' }],
+    ])('never lets a service caller run %s', async (name, input) => {
+      const { invoke, registry } = setup();
+
+      await expect(invoke(name, input, agent)).rejects.toThrow(
+        /requires a signed-in user/,
+      );
+      expect(registry.update).not.toHaveBeenCalled();
+      expect(registry.publish).not.toHaveBeenCalled();
+      expect(registry.unpublish).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ['update_check', { ...toolCheck, id: 'c1' }],
+      ['publish_check', { id: 'c1' }],
+      ['unpublish_check', { id: 'c1' }],
+    ])(
+      'applies the manage permission to a user running %s',
+      async (name, input) => {
+        const { invoke, registry } = setup({ allow: false });
+
+        await expect(invoke(name, input, user)).rejects.toThrow(
+          /don't have the .* permission/,
+        );
+        expect(registry.update).not.toHaveBeenCalled();
+        expect(registry.publish).not.toHaveBeenCalled();
+        expect(registry.unpublish).not.toHaveBeenCalled();
+      },
+    );
   });
 
   it('list_checks hides leftover dry-run checks', async () => {
     const { invoke, registry } = setup();
     registry.listAll.mockResolvedValue([
-      { id: 'c1', name: 'Real', description: 'd', factIds: ['f'], status: 'draft' },
-      { id: '__dryrun__x', name: 'Tmp', description: 'd', factIds: ['f'], status: 'draft' },
+      {
+        id: 'c1',
+        name: 'Real',
+        description: 'd',
+        factIds: ['f'],
+        status: 'draft',
+      },
+      {
+        id: '__dryrun__x',
+        name: 'Tmp',
+        description: 'd',
+        factIds: ['f'],
+        status: 'draft',
+      },
     ]);
 
     const { output } = await invoke('list_checks', {});
 
     expect(output).toEqual({
-      checks: [{ id: 'c1', name: 'Real', description: 'd', factIds: ['f'], status: 'draft' }],
+      checks: [
+        {
+          id: 'c1',
+          name: 'Real',
+          description: 'd',
+          factIds: ['f'],
+          status: 'draft',
+        },
+      ],
     });
   });
 
@@ -202,9 +319,16 @@ describe('registerCheckActions', () => {
 
     const { output } = await invoke('get_check', { id: 'c1' });
     expect(output).toMatchObject({
-      check: { id: 'c1', description: '', status: 'published', rule: { conditions } },
+      check: {
+        id: 'c1',
+        description: '',
+        status: 'published',
+        rule: { conditions },
+      },
     });
-    await expect(invoke('get_check', { id: 'nope' })).rejects.toThrow(/use list_checks/);
+    await expect(invoke('get_check', { id: 'nope' })).rejects.toThrow(
+      /use list_checks/,
+    );
   });
 
   it('list_fact_schemas treats an empty ids array as "all"', async () => {
@@ -247,7 +371,10 @@ describe('registerCheckActions', () => {
   });
 
   describe('dry_run_check', () => {
-    const input = { entityRef: 'component:default/order-api', check: toolCheck };
+    const input = {
+      entityRef: 'component:default/order-api',
+      check: toolCheck,
+    };
 
     it('reports a failure as a final result with the actual values', async () => {
       const { invoke } = setup();
@@ -257,7 +384,15 @@ describe('registerCheckActions', () => {
         reasons: [],
         collectedAt: {},
         conditions: {
-          all: [{ fact: 'githubVisibility', operator: 'equal', value: 'private', factResult: 'public', result: false }],
+          all: [
+            {
+              fact: 'githubVisibility',
+              operator: 'equal',
+              value: 'private',
+              factResult: 'public',
+              result: false,
+            },
+          ],
         },
       });
 
@@ -273,7 +408,10 @@ describe('registerCheckActions', () => {
         reasons: [],
       });
       expect(dryRunCheckMock).toHaveBeenCalledWith(
-        expect.objectContaining({ check: draftCheck, entityRef: 'component:default/order-api' }),
+        expect.objectContaining({
+          check: draftCheck,
+          entityRef: 'component:default/order-api',
+        }),
       );
     });
 
@@ -282,13 +420,19 @@ describe('registerCheckActions', () => {
       dryRunCheckMock.mockResolvedValue({
         status: 'invalid',
         entityRef: 'component:default/order-api',
-        reasons: [{ code: 'unknown-fact', message: 'repoVisibility is not a known fact.' }],
+        reasons: [
+          {
+            code: 'unknown-fact',
+            message: 'repoVisibility is not a known fact.',
+          },
+        ],
         collectedAt: {},
       });
 
       await expect(invoke('dry_run_check', input)).rejects.toMatchObject({
         name: 'InputError',
-        message: 'The check could not be evaluated: repoVisibility is not a known fact.',
+        message:
+          'The check could not be evaluated: repoVisibility is not a known fact.',
       });
     });
 
@@ -306,19 +450,27 @@ describe('registerCheckActions', () => {
       expect(output).toMatchObject({
         status: 'not-applicable',
         passed: false,
-        summary: expect.stringMatching(/does not apply .* No facts collected yet/),
+        summary: expect.stringMatching(
+          /does not apply .* No facts collected yet/,
+        ),
       });
     });
 
     it('unwraps conditions repeated as {"conditions":{...}}', async () => {
       const { invoke } = setup();
       dryRunCheckMock.mockResolvedValue({
-        status: 'passed', entityRef: 'x', reasons: [], collectedAt: {},
+        status: 'passed',
+        entityRef: 'x',
+        reasons: [],
+        collectedAt: {},
       });
 
       await invoke('dry_run_check', {
         ...input,
-        check: { ...toolCheck, rule: { conditions: JSON.stringify({ conditions }) } },
+        check: {
+          ...toolCheck,
+          rule: { conditions: JSON.stringify({ conditions }) },
+        },
       });
 
       expect(dryRunCheckMock).toHaveBeenCalledWith(
@@ -329,12 +481,19 @@ describe('registerCheckActions', () => {
     it.each([
       ['not JSON', '{all: [', /not valid JSON/],
       ['a JSON array', '[]', /top level is "all", "any" or "not"/],
-      ['missing all/any/not', '{"fact":"x","operator":"equal","value":1}', /top level is/],
+      [
+        'missing all/any/not',
+        '{"fact":"x","operator":"equal","value":1}',
+        /top level is/,
+      ],
     ])('rejects conditions that are %s', async (_label, raw, message) => {
       const { invoke } = setup();
 
       await expect(
-        invoke('dry_run_check', { ...input, check: { ...toolCheck, rule: { conditions: raw } } }),
+        invoke('dry_run_check', {
+          ...input,
+          check: { ...toolCheck, rule: { conditions: raw } },
+        }),
       ).rejects.toThrow(message);
       expect(dryRunCheckMock).not.toHaveBeenCalled();
     });
@@ -353,11 +512,140 @@ describe('registerCheckActions', () => {
 
     const { output } = await invoke('create_check', toolCheck, user);
 
-    expect(registry.register).toHaveBeenCalledWith({ ...draftCheck, id: expect.any(String) });
+    expect(registry.register).toHaveBeenCalledWith({
+      ...draftCheck,
+      id: expect.any(String),
+    });
     expect(output).toEqual({
       id: expect.any(String),
       name: 'Repo must be private',
       status: 'draft',
+    });
+  });
+
+  describe('validate_check', () => {
+    const input = { factIds: toolCheck.factIds, rule: toolCheck.rule };
+
+    it('reports a valid rule', async () => {
+      const { invoke, validator } = setup();
+
+      const { output } = await invoke('validate_check', input);
+
+      expect(output).toEqual({ valid: true, problems: [] });
+      expect(validator.problemsOf).toHaveBeenCalledWith(
+        expect.objectContaining({
+          factIds: toolCheck.factIds,
+          rule: { conditions },
+        }),
+      );
+    });
+
+    it('lists each problem with the condition it points at', async () => {
+      const { invoke, validator } = setup();
+      validator.problemsOf.mockResolvedValue([badOperator, unknownFact]);
+
+      const { output } = await invoke('validate_check', input);
+
+      expect(output).toEqual({
+        valid: false,
+        problems: [
+          "The rule can't be evaluated: Unknown operator: equals (at /conditions/all/0/operator)",
+          'No registered fact retriever provides a fact named repoVisibility.',
+        ],
+      });
+    });
+  });
+
+  describe('update_check', () => {
+    const input = { ...toolCheck, id: 'c1' };
+
+    it('changes the rule and texts and keeps every other field', async () => {
+      const { invoke, registry } = setup();
+
+      const { output } = await invoke('update_check', input, user);
+
+      expect(registry.update).toHaveBeenCalledWith('c1', {
+        ...savedCheck,
+        name: 'Repo must be private',
+        description: '',
+        factIds: toolCheck.factIds,
+        rule: { conditions },
+      });
+      expect(output).toEqual({
+        id: 'c1',
+        name: 'Repo must be private',
+        status: 'draft',
+      });
+    });
+
+    it('refuses a rule with problems, even for a draft', async () => {
+      const { invoke, registry, validator } = setup();
+      validator.problemsOf.mockResolvedValue([badOperator]);
+
+      await expect(invoke('update_check', input, user)).rejects.toThrow(
+        /can't be evaluated: .*\(at \/conditions\/all\/0\/operator\)/,
+      );
+      expect(registry.update).not.toHaveBeenCalled();
+    });
+
+    it('gives a hint for an unknown id', async () => {
+      const { invoke, registry } = setup();
+
+      await expect(
+        invoke('update_check', { ...input, id: 'nope' }, user),
+      ).rejects.toThrow(/No check with id "nope"; use list_checks/);
+      expect(registry.update).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('publish_check', () => {
+    it('publishes a valid check', async () => {
+      const { invoke, registry, validator } = setup();
+
+      const { output } = await invoke('publish_check', { id: 'c1' }, user);
+
+      expect(validator.problemsOf).toHaveBeenCalledWith(savedCheck);
+      expect(registry.publish).toHaveBeenCalledWith('c1');
+      expect(output).toEqual({ id: 'c1', status: 'published' });
+    });
+
+    it('refuses a check with problems', async () => {
+      const { invoke, registry, validator } = setup();
+      validator.problemsOf.mockResolvedValue([unknownFact]);
+
+      await expect(invoke('publish_check', { id: 'c1' }, user)).rejects.toThrow(
+        /can't be evaluated: No registered fact retriever provides a fact named repoVisibility/,
+      );
+      expect(registry.publish).not.toHaveBeenCalled();
+    });
+
+    it('gives a hint for an unknown id', async () => {
+      const { invoke, registry } = setup();
+
+      await expect(
+        invoke('publish_check', { id: 'nope' }, user),
+      ).rejects.toThrow(/use list_checks/);
+      expect(registry.publish).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('unpublish_check', () => {
+    it('turns the check back into a draft', async () => {
+      const { invoke, registry } = setup();
+
+      const { output } = await invoke('unpublish_check', { id: 'c1' }, user);
+
+      expect(registry.unpublish).toHaveBeenCalledWith('c1');
+      expect(output).toEqual({ id: 'c1', status: 'draft' });
+    });
+
+    it('gives a hint for an unknown id', async () => {
+      const { invoke, registry } = setup();
+
+      await expect(
+        invoke('unpublish_check', { id: 'nope' }, user),
+      ).rejects.toThrow(/use list_checks/);
+      expect(registry.unpublish).not.toHaveBeenCalled();
     });
   });
 });
