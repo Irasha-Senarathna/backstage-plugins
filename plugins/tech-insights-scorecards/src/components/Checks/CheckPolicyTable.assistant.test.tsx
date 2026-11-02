@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react';
+import { act, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   mockApis,
@@ -115,6 +115,23 @@ describe('CheckPolicyTable assistant row button', () => {
         name: `Edit check ${check.name} with AI`,
       }),
     ).toBeDisabled();
+  });
+
+  it('reloads the checks after the assistant saves one', async () => {
+    await renderTable({ LaunchButton: () => null, RowButton });
+    await screen.findByRole('button', {
+      name: `Edit check ${check.name} with AI`,
+    });
+    const before = dynamicChecksApi.listChecks.mock.calls.length;
+
+    const { onChecksChanged } = RowButton.mock.calls[0][0] as unknown as {
+      onChecksChanged: () => Promise<void>;
+    };
+    await act(async () => {
+      await onChecksChanged();
+    });
+
+    expect(dynamicChecksApi.listChecks.mock.calls.length).toBe(before + 1);
   });
 
   it('renders nothing extra when the assistant has no row button', async () => {

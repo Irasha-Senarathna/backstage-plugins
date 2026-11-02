@@ -49,7 +49,11 @@ const AiSparkleIcon = (props: SvgIconProps) => (
 function useOpenCheckAuthoring() {
   const { openDrawer } = useAssistantDrawer();
 
-  return (factSchemas: FactSchema[], check?: DynamicCheck) => {
+  return (
+    factSchemas: FactSchema[],
+    check?: DynamicCheck,
+    onChecksChanged?: () => void,
+  ) => {
     const availableFactRetrievers: FactRetriever[] = factSchemas.map(
       schema => ({
         id: schema.id,
@@ -78,6 +82,7 @@ function useOpenCheckAuthoring() {
       conversationKey: check
         ? `check_authoring:${check.id}`
         : 'check_authoring',
+      onChecksChanged,
     });
   };
 }
@@ -90,9 +95,11 @@ function useOpenCheckAuthoring() {
 export const AskPortalAssistantButton = ({
   factSchemas,
   check,
+  onChecksChanged,
 }: {
   factSchemas: FactSchema[];
   check?: DynamicCheck;
+  onChecksChanged?: () => void;
 }) => {
   const enabled = useAssistantEnabled();
   const openCheckAuthoring = useOpenCheckAuthoring();
@@ -105,7 +112,7 @@ export const AskPortalAssistantButton = ({
       size="small"
       color="primary"
       startIcon={<AiSparkleIcon fontSize="small" />}
-      onClick={() => openCheckAuthoring(factSchemas, check)}
+      onClick={() => openCheckAuthoring(factSchemas, check, onChecksChanged)}
     >
       Ask Portal Assistant
     </Button>
@@ -121,10 +128,12 @@ export const EditCheckWithAiButton = ({
   factSchemas,
   check,
   disabled,
+  onChecksChanged,
 }: {
   factSchemas: FactSchema[];
   check: DynamicCheck;
   disabled: boolean;
+  onChecksChanged?: () => void;
 }) => {
   const enabled = useAssistantEnabled();
   const openCheckAuthoring = useOpenCheckAuthoring();
@@ -136,7 +145,7 @@ export const EditCheckWithAiButton = ({
       size="small"
       aria-label={`Edit check ${check.name} with AI`}
       disabled={disabled}
-      onClick={() => openCheckAuthoring(factSchemas, check)}
+      onClick={() => openCheckAuthoring(factSchemas, check, onChecksChanged)}
     >
       <AiSparkleIcon fontSize="small" />
     </IconButton>

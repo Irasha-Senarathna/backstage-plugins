@@ -286,6 +286,8 @@ interface Props {
    * particular workflow run) and want chips to reference it by name.
    */
   suggestions?: string[];
+  /** Called after a confirm card in this chat saves a check. */
+  onChecksChanged?: () => void;
 }
 
 export const AssistantChatDrawer = ({
@@ -297,6 +299,7 @@ export const AssistantChatDrawer = ({
   conversationKey,
   resetConversation,
   suggestions,
+  onChecksChanged,
   openSeq,
 }: Props) => {
   const classes = useStyles();
@@ -1065,7 +1068,12 @@ export const AssistantChatDrawer = ({
                   </Box>
                 );
               })()}
-              {item.confirmation && <ConfirmCard card={item.confirmation} />}
+              {item.confirmation && (
+                <ConfirmCard
+                  card={item.confirmation}
+                  onSaved={() => onChecksChanged?.()}
+                />
+              )}
               {item.fixPrompt && (
                 // Banner sits BETWEEN the summary and the <details>
                 // expander so the affordance is visible the moment the

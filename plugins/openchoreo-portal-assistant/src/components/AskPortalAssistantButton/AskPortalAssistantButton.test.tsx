@@ -178,4 +178,40 @@ describe('EditCheckWithAiButton', () => {
     fireEvent.click(button());
     expect(holder.openDrawer).not.toHaveBeenCalled();
   });
+
+  it("passes the page's refresh on to the drawer", () => {
+    const onChecksChanged = jest.fn();
+    render(
+      <EditCheckWithAiButton
+        factSchemas={factSchemas}
+        check={check}
+        disabled={false}
+        onChecksChanged={onChecksChanged}
+      />,
+    );
+    fireEvent.click(button());
+
+    expect(holder.openDrawer.mock.calls[0][0].onChecksChanged).toBe(
+      onChecksChanged,
+    );
+  });
+});
+
+describe('AskPortalAssistantButton refresh', () => {
+  it("passes the page's refresh on to the drawer", () => {
+    const onChecksChanged = jest.fn();
+    render(
+      <AskPortalAssistantButton
+        factSchemas={factSchemas}
+        onChecksChanged={onChecksChanged}
+      />,
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /ask portal assistant/i }),
+    );
+
+    expect(holder.openDrawer.mock.calls[0][0].onChecksChanged).toBe(
+      onChecksChanged,
+    );
+  });
 });

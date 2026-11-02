@@ -13,20 +13,24 @@ export interface CheckAuthoringAssistantApi {
   /**
    * Rendered next to "New check" and when editing a check; receives the fact
    * schemas already loaded, plus the check being edited (absent for new checks).
+   * `onChecksChanged` is called after the assistant saves a check.
    */
   LaunchButton: ComponentType<{
     factSchemas: FactSchema[];
     check?: DynamicCheck;
+    onChecksChanged?: () => void;
   }>;
   /**
    * Optional icon button among a check's row actions, for editing that check
    * with the assistant. The table supplies the tooltip and disables it when
-   * the user may not manage checks.
+   * the user may not manage checks. `onChecksChanged` is called after the
+   * assistant saves the check.
    */
   RowButton?: ComponentType<{
     factSchemas: FactSchema[];
     check: DynamicCheck;
     disabled: boolean;
+    onChecksChanged?: () => void;
   }>;
 }
 

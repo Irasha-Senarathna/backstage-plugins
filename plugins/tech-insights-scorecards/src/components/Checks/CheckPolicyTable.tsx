@@ -370,7 +370,10 @@ export function CheckPolicyTable(props: CheckPolicyTableProps) {
           <Box flexGrow={1} />
           {assistant && (
             <Box mr={1}>
-              <assistant.LaunchButton factSchemas={factSchemas} />
+              <assistant.LaunchButton
+                factSchemas={factSchemas}
+                onChecksChanged={refresh}
+              />
             </Box>
           )}
           <Tooltip title={permissions.canManage ? '' : NOT_ALLOWED_TOOLTIP}>
@@ -521,6 +524,7 @@ export function CheckPolicyTable(props: CheckPolicyTableProps) {
                                 factSchemas={factSchemas}
                                 check={check}
                                 disabled={busy || !permissions.canManage}
+                                onChecksChanged={refresh}
                               />
                             </span>
                           </Tooltip>

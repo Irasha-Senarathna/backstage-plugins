@@ -30,6 +30,9 @@ const holder: {
   lastRequest: null,
 };
 
+// ``mock`` prefix: jest lets the hoisted factory below refer to it.
+const mockConfirmChange = jest.fn();
+
 jest.mock('@backstage/core-plugin-api', () => ({
   // PortalAssistantApi.ts calls createApiRef at module load — keep a real-ish
   // stub so the import doesn't blow up during test setup.
@@ -37,7 +40,7 @@ jest.mock('@backstage/core-plugin-api', () => ({
   useApi: () => ({
     streamChat: holder.streamChat,
     warmup: holder.warmup,
-    confirmChange: jest.fn(),
+    confirmChange: (...args: unknown[]) => mockConfirmChange(...args),
   }),
 }));
 
@@ -698,6 +701,31 @@ describe('AssistantChatDrawer confirm card', () => {
     valid: true,
     problems: [],
   } as StreamEvent;
+
+  it('tells the page that opened it after a card saves a check', async () => {
+    mockConfirmChange.mockResolvedValue({
+      check_id: 'c1',
+      status: 'draft',
+      message: 'Saved as a draft.',
+    });
+    const onChecksChanged = jest.fn();
+    render(
+      <AssistantChatDrawer {...baseProps} onChecksChanged={onChecksChanged} />,
+    );
+    sendMessage('yes');
+    await fireStreamEvent(card);
+    await fireStreamEvent({
+      type: 'done',
+      message: 'Edited rule: …',
+    } as StreamEvent);
+    await finishStream();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    });
+
+    expect(onChecksChanged).toHaveBeenCalledTimes(1);
+  });
 
   it('shows the card under the reply it came with', async () => {
     render(<AssistantChatDrawer {...baseProps} />);
