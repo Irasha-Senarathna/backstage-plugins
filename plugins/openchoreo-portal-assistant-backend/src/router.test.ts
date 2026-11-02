@@ -273,6 +273,143 @@ describe('openchoreo-portal-assistant-backend router', () => {
     });
   });
 
+  describe('acting for the signed-in Backstage user', () => {
+    const userCredentials = {
+      $$type: '@backstage/BackstageCredentials',
+      principal: { type: 'user', userEntityRef: 'user:default/irasha' },
+    };
+    const serviceCredentials = {
+      $$type: '@backstage/BackstageCredentials',
+      principal: { type: 'service', subject: 'plugin:catalog' },
+    };
+
+    function makeAuth() {
+      return {
+        authenticate: jest.fn(async (token: string) => {
+          if (token === 'user-token') return userCredentials;
+          if (token === 'service-token') return serviceCredentials;
+          const error = new Error('bad token value');
+          error.name = 'AuthenticationError';
+          throw error;
+        }),
+        isPrincipal: jest.fn(
+          (credentials: any, type: string) =>
+            credentials.principal.type === type,
+        ),
+        getPluginRequestToken: jest.fn(async () => ({
+          token: 'mcp-actions-token',
+        })),
+      } as any;
+    }
+
+    /** Sends a chat and returns the headers the upstream received. */
+    async function chatWith(
+      headers: Record<string, string>,
+      auth = makeAuth(),
+    ): Promise<{
+      upstreamHeaders: http.IncomingHttpHeaders;
+      status: number;
+      auth: ReturnType<typeof makeAuth>;
+    }> {
+      let upstreamHeaders: http.IncomingHttpHeaders = {};
+      upstream.setHandler((req, res) => {
+        upstreamHeaders = req.headers;
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+        res.end('{"type":"done","message":""}\n');
+      });
+      const authedApp = express();
+      authedApp.use(
+        await createRouter({ logger, auth, targetUrl: upstream.url }),
+      );
+
+      let call = request(authedApp).post('/api/v1alpha1/portal-assistant/chat');
+      for (const [name, value] of Object.entries(headers)) {
+        call = call.set(name, value);
+      }
+      const res = await call.send({
+        messages: [{ role: 'user', content: 'x' }],
+      });
+      return { upstreamHeaders, status: res.status, auth };
+    }
+
+    it('forwards a token for mcp-actions issued on behalf of the user', async () => {
+      const { upstreamHeaders, auth } = await chatWith({
+        Authorization: 'Bearer openchoreo-jwt',
+        'x-backstage-identity': 'user-token',
+      });
+
+      expect(auth.getPluginRequestToken).toHaveBeenCalledWith({
+        onBehalfOf: userCredentials,
+        targetPluginId: 'mcp-actions',
+      });
+      expect(upstreamHeaders['x-backstage-user-token']).toBe(
+        'mcp-actions-token',
+      );
+      // The user's own Backstage token never leaves Backstage, and the
+      // OpenChoreo token is forwarded as before.
+      expect(upstreamHeaders['x-backstage-identity']).toBeUndefined();
+      expect(upstreamHeaders.authorization).toBe('Bearer openchoreo-jwt');
+    });
+
+    it('still forwards the chat, read-only, when the identity is invalid', async () => {
+      const { upstreamHeaders, status, auth } = await chatWith({
+        'x-backstage-identity': 'forged',
+      });
+
+      expect(status).toBe(200);
+      expect(auth.getPluginRequestToken).not.toHaveBeenCalled();
+      expect(upstreamHeaders['x-backstage-user-token']).toBeUndefined();
+      expect(logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('(AuthenticationError)'),
+      );
+      // Nothing about the token reaches the logs.
+      expect(JSON.stringify(logger.warn.mock.calls)).not.toMatch(
+        /forged|bad token value/,
+      );
+    });
+
+    it('issues nothing for a service principal', async () => {
+      const { upstreamHeaders, auth } = await chatWith({
+        'x-backstage-identity': 'service-token',
+      });
+
+      expect(auth.getPluginRequestToken).not.toHaveBeenCalled();
+      expect(upstreamHeaders['x-backstage-user-token']).toBeUndefined();
+    });
+
+    it('issues nothing without an identity header', async () => {
+      const { upstreamHeaders, auth } = await chatWith({});
+
+      expect(auth.authenticate).not.toHaveBeenCalled();
+      expect(upstreamHeaders['x-backstage-user-token']).toBeUndefined();
+    });
+
+    it('never forwards a user token sent by the browser', async () => {
+      const { upstreamHeaders } = await chatWith({
+        'x-backstage-user-token': 'browser-made',
+      });
+
+      expect(upstreamHeaders['x-backstage-user-token']).toBeUndefined();
+    });
+
+    it('issues nothing when no auth service is configured', async () => {
+      let upstreamHeaders: http.IncomingHttpHeaders = {};
+      upstream.setHandler((req, res) => {
+        upstreamHeaders = req.headers;
+        res.writeHead(200, { 'content-type': 'application/x-ndjson' });
+        res.end('{"type":"done","message":""}\n');
+      });
+
+      await request(app)
+        .post('/api/v1alpha1/portal-assistant/chat')
+        .set('x-backstage-identity', 'user-token')
+        .send({ messages: [{ role: 'user', content: 'x' }] });
+
+      expect(upstreamHeaders['x-backstage-user-token']).toBeUndefined();
+      expect(upstreamHeaders['x-backstage-identity']).toBeUndefined();
+    });
+  });
+
   describe('upstream timeout', () => {
     it('forwardJson returns 504 when the upstream does not respond within upstreamTimeoutMs', async () => {
       // Upstream accepts the connection but never responds — would
