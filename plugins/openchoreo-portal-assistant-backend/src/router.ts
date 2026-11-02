@@ -96,6 +96,7 @@ interface ForwardCtx {
  *
  *   POST  /api/v1alpha1/portal-assistant/chat       (streaming ndjson)
  *   POST  /api/v1alpha1/portal-assistant/warmup     (small JSON, 202)
+ *   POST  /api/v1alpha1/portal-assistant/chat/confirm  (small JSON)
  *
  * The frontend's ``PortalAssistantClient`` calls
  * ``discoveryApi.getBaseUrl('openchoreo-portal-assistant-backend') + '/api/v1alpha1/portal-assistant/...'``;
@@ -115,14 +116,21 @@ export async function createRouter(
   const router = Router();
   router.use(express.json({ limit: '128kb' }));
 
-  // Forwarders: streaming /chat and JSON /warmup. The agent is read-only —
-  // there is no /execute route to proxy.
+  // Forwarders: streaming /chat and JSON /warmup and /chat/confirm. The
+  // agent itself never writes; /chat/confirm saves the check change on a
+  // confirm card the user clicked, through Backstage as that user.
   router.post('/api/v1alpha1/portal-assistant/chat', async (req, res) => {
     await forwardStream(req, res, '/chat', ctx);
   });
   router.post('/api/v1alpha1/portal-assistant/warmup', async (req, res) => {
     await forwardJson(req, res, '/warmup', ctx);
   });
+  router.post(
+    '/api/v1alpha1/portal-assistant/chat/confirm',
+    async (req, res) => {
+      await forwardJson(req, res, '/chat/confirm', ctx, { actAsUser: true });
+    },
+  );
 
   return router;
 }
@@ -463,6 +471,7 @@ async function forwardJson(
   res: express.Response,
   upstreamPath: string,
   ctx: ForwardCtx,
+  { actAsUser = false }: { actAsUser?: boolean } = {},
 ): Promise<void> {
   const { logger, targetUrl, upstreamTimeoutMs } = ctx;
   const url = `${targetUrl.replace(
@@ -472,6 +481,9 @@ async function forwardJson(
   // Single source of truth for the request id — forwarded to upstream
   // AND echoed in any error envelope below.
   const { headers: forwardHeaders, requestId } = buildForwardHeaders(req);
+  if (actAsUser) {
+    Object.assign(forwardHeaders, await userTokenHeaders(req, ctx, requestId));
+  }
 
   let upstream: Response;
   try {

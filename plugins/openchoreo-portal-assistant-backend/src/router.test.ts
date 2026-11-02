@@ -408,6 +408,133 @@ describe('openchoreo-portal-assistant-backend router', () => {
       expect(upstreamHeaders['x-backstage-user-token']).toBeUndefined();
       expect(upstreamHeaders['x-backstage-identity']).toBeUndefined();
     });
+
+    describe('POST /api/v1alpha1/portal-assistant/chat/confirm', () => {
+      /** Confirms a card; returns what the upstream got and what came back. */
+      async function confirmWith(
+        headers: Record<string, string>,
+        reply: { status: number; body: object },
+      ) {
+        const inbound = {
+          path: '',
+          headers: {} as http.IncomingHttpHeaders,
+          body: '',
+        };
+        upstream.setHandler((req, res) => {
+          inbound.path = req.url ?? '';
+          inbound.headers = req.headers;
+          req.on('data', chunk => (inbound.body += chunk));
+          req.on('end', () => {
+            res.writeHead(reply.status, { 'content-type': 'application/json' });
+            res.end(JSON.stringify(reply.body));
+          });
+        });
+        const authedApp = express();
+        authedApp.use(
+          await createRouter({
+            logger,
+            auth: makeAuth(),
+            targetUrl: upstream.url,
+          }),
+        );
+        let call = request(authedApp).post(
+          '/api/v1alpha1/portal-assistant/chat/confirm',
+        );
+        for (const [name, value] of Object.entries(headers)) {
+          call = call.set(name, value);
+        }
+        const res = await call.send({
+          token: 'card-token',
+          status: 'published',
+        });
+        return { inbound, res };
+      }
+
+      it('saves through the agent with a token issued for the user', async () => {
+        const saved = {
+          check_id: 'c1',
+          status: 'published',
+          message: 'Saved and published.',
+        };
+
+        const { inbound, res } = await confirmWith(
+          {
+            Authorization: 'Bearer openchoreo-jwt',
+            'x-backstage-identity': 'user-token',
+          },
+          { status: 200, body: saved },
+        );
+
+        expect(inbound.path).toBe(
+          '/api/v1alpha1/portal-assistant/chat/confirm',
+        );
+        expect(JSON.parse(inbound.body)).toEqual({
+          token: 'card-token',
+          status: 'published',
+        });
+        expect(inbound.headers['x-backstage-user-token']).toBe(
+          'mcp-actions-token',
+        );
+        expect(inbound.headers['x-backstage-identity']).toBeUndefined();
+        expect(inbound.headers.authorization).toBe('Bearer openchoreo-jwt');
+        expect(res.status).toBe(200);
+        expect(res.body).toEqual(saved);
+      });
+
+      it("passes the agent's refusal through unchanged", async () => {
+        const refusal = {
+          detail: {
+            error: 'CONFIRM_FAILED',
+            message: 'This change was already confirmed.',
+          },
+        };
+
+        const { res } = await confirmWith(
+          { 'x-backstage-identity': 'user-token' },
+          { status: 400, body: refusal },
+        );
+
+        expect(res.status).toBe(400);
+        expect(res.body).toEqual(refusal);
+      });
+
+      it('never forwards a user token sent by the browser', async () => {
+        const { inbound } = await confirmWith(
+          { 'x-backstage-user-token': 'browser-made' },
+          { status: 400, body: {} },
+        );
+
+        expect(inbound.headers['x-backstage-user-token']).toBeUndefined();
+      });
+    });
+  });
+
+  describe('warmup never acts for the user', () => {
+    it('does not issue a user token for /warmup', async () => {
+      let upstreamHeaders: http.IncomingHttpHeaders = {};
+      upstream.setHandler((req, res) => {
+        upstreamHeaders = req.headers;
+        res.writeHead(202, { 'content-type': 'application/json' });
+        res.end('{}');
+      });
+      const auth = {
+        authenticate: jest.fn(),
+        isPrincipal: jest.fn(),
+        getPluginRequestToken: jest.fn(),
+      } as any;
+      const authedApp = express();
+      authedApp.use(
+        await createRouter({ logger, auth, targetUrl: upstream.url }),
+      );
+
+      await request(authedApp)
+        .post('/api/v1alpha1/portal-assistant/warmup')
+        .set('x-backstage-identity', 'user-token')
+        .send({});
+
+      expect(auth.authenticate).not.toHaveBeenCalled();
+      expect(upstreamHeaders['x-backstage-user-token']).toBeUndefined();
+    });
   });
 
   describe('upstream timeout', () => {
