@@ -23,6 +23,7 @@ exactly:
 - `all`/`any` can be nested inside each other for compound logic.
 
 A full check object (what gets saved) also needs:
+
 - `name` (string, required)
 - `factIds` (array of strings, required) — which fact retriever(s) this
   check needs; must include the retriever that owns every fact you
@@ -34,20 +35,20 @@ A full check object (what gets saved) also needs:
 
 Only use fact names from this table. Do not invent new fact names.
 
-| factIds value (retriever) | fact name | type | meaning |
-|---|---|---|---|
-| `githubRepoMetadataFactRetriever` | `githubIsArchived` | boolean | repository is archived on GitHub |
-| `githubRepoMetadataFactRetriever` | `githubVisibility` | string (`public`\|`private`\|`internal`) | repository visibility |
-| `githubRepoMetadataFactRetriever` | `githubOpenIssuesCount` | integer | number of open issues |
-| `githubRepoMetadataFactRetriever` | `githubDefaultBranchProtected` | boolean | default branch has branch protection enabled |
-| `githubRepoMetadataFactRetriever` | `githubTargetBranchProtected` | boolean | branch named by the github.com/branch-protection-target annotation has branch protection enabled |
-| `entityMetadataFactRetriever` | `hasTitle` | boolean | entity has a title in metadata |
-| `entityMetadataFactRetriever` | `hasDescription` | boolean | entity has a description in metadata |
-| `entityMetadataFactRetriever` | `hasTags` | boolean | entity has tags in metadata |
-| `entityOwnershipFactRetriever` | `hasOwner` | boolean | `spec.owner` field is set |
-| `entityOwnershipFactRetriever` | `hasGroupOwner` | boolean | `spec.owner` is set and refers to a group |
-| `techdocsFactRetriever` | `hasAnnotationBackstageIoTechdocsRef` | boolean | entity has a TechDocs reference annotation |
-| `techdocsFactRetriever` | `hasAnnotationBackstageIoTechdocsEntity` | boolean | entity has a TechDocs entity annotation |
+| factIds value (retriever)         | fact name                                | type                                     | meaning                                                                                          |
+| --------------------------------- | ---------------------------------------- | ---------------------------------------- | ------------------------------------------------------------------------------------------------ |
+| `githubRepoMetadataFactRetriever` | `githubIsArchived`                       | boolean                                  | repository is archived on GitHub                                                                 |
+| `githubRepoMetadataFactRetriever` | `githubVisibility`                       | string (`public`\|`private`\|`internal`) | repository visibility                                                                            |
+| `githubRepoMetadataFactRetriever` | `githubOpenIssuesCount`                  | integer                                  | number of open issues                                                                            |
+| `githubRepoMetadataFactRetriever` | `githubDefaultBranchProtected`           | boolean                                  | default branch has branch protection enabled                                                     |
+| `githubRepoMetadataFactRetriever` | `githubTargetBranchProtected`            | boolean                                  | branch named by the github.com/branch-protection-target annotation has branch protection enabled |
+| `entityMetadataFactRetriever`     | `hasTitle`                               | boolean                                  | entity has a title in metadata                                                                   |
+| `entityMetadataFactRetriever`     | `hasDescription`                         | boolean                                  | entity has a description in metadata                                                             |
+| `entityMetadataFactRetriever`     | `hasTags`                                | boolean                                  | entity has tags in metadata                                                                      |
+| `entityOwnershipFactRetriever`    | `hasOwner`                               | boolean                                  | `spec.owner` field is set                                                                        |
+| `entityOwnershipFactRetriever`    | `hasGroupOwner`                          | boolean                                  | `spec.owner` is set and refers to a group                                                        |
+| `techdocsFactRetriever`           | `hasAnnotationBackstageIoTechdocsRef`    | boolean                                  | entity has a TechDocs reference annotation                                                       |
+| `techdocsFactRetriever`           | `hasAnnotationBackstageIoTechdocsEntity` | boolean                                  | entity has a TechDocs entity annotation                                                          |
 
 ## 3. Worked Example
 
@@ -73,7 +74,10 @@ A compound example — "must have an owner AND not be archived":
 ```json
 {
   "name": "Owned and active repo",
-  "factIds": ["entityOwnershipFactRetriever", "githubRepoMetadataFactRetriever"],
+  "factIds": [
+    "entityOwnershipFactRetriever",
+    "githubRepoMetadataFactRetriever"
+  ],
   "rule": {
     "conditions": {
       "all": [

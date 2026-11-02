@@ -41,7 +41,11 @@ export function CheckEditPage(props: CheckEditPageProps) {
     >
       {assistant && check && (
         <div
-          style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}
+          style={{
+            display: 'flex',
+            justifyContent: 'flex-end',
+            marginBottom: 8,
+          }}
         >
           <assistant.LaunchButton factSchemas={factSchemas} check={check} />
         </div>

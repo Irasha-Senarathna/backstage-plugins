@@ -71,7 +71,9 @@ describe('listOpenCodeScanningAlerts', () => {
     await listOpenCodeScanningAlerts(api, repository, 'Trivy');
     expect(getRepo).toHaveBeenCalledWith(
       repository,
-      expect.stringMatching(/^\/code-scanning\/alerts\?tool_name=Trivy&state=open&/),
+      expect.stringMatching(
+        /^\/code-scanning\/alerts\?tool_name=Trivy&state=open&/,
+      ),
     );
   });
 

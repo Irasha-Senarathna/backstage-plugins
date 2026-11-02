@@ -80,7 +80,9 @@ describe('AskPortalAssistantButton', () => {
 
   it('opens the shared check_authoring conversation for a new check', () => {
     render(<AskPortalAssistantButton factSchemas={factSchemas} />);
-    fireEvent.click(screen.getByRole('button', { name: /ask portal assistant/i }));
+    fireEvent.click(
+      screen.getByRole('button', { name: /ask portal assistant/i }),
+    );
 
     const call = firstCall();
     expect(call.conversationKey).toBe('check_authoring');
@@ -93,8 +95,12 @@ describe('AskPortalAssistantButton', () => {
   });
 
   it('forwards the edited check and uses one conversation per check', () => {
-    render(<AskPortalAssistantButton factSchemas={factSchemas} check={check} />);
-    fireEvent.click(screen.getByRole('button', { name: /ask portal assistant/i }));
+    render(
+      <AskPortalAssistantButton factSchemas={factSchemas} check={check} />,
+    );
+    fireEvent.click(
+      screen.getByRole('button', { name: /ask portal assistant/i }),
+    );
 
     const call = firstCall();
     expect(call.conversationKey).toBe('check_authoring:abc-123');

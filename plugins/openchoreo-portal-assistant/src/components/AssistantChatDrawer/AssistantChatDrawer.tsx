@@ -115,17 +115,20 @@ function extractSuggestions(trailing: string | undefined): {
 } {
   if (!trailing) return {};
   const suggestions: SuggestedChange[] = [];
-  const rest = trailing.replace(SUGGESTION_RE, (match, field: string, body: string) => {
-    const parts = body.split(SUGGESTION_ARROW_RE);
-    const to = unwrapValue(parts[parts.length - 1]);
-    if (!to) return match;
-    suggestions.push({
-      field: FIELD_LABELS[field.toLowerCase()] ?? field,
-      from: parts.length > 1 ? unwrapValue(parts[0]) || undefined : undefined,
-      to,
-    });
-    return '';
-  });
+  const rest = trailing.replace(
+    SUGGESTION_RE,
+    (match, field: string, body: string) => {
+      const parts = body.split(SUGGESTION_ARROW_RE);
+      const to = unwrapValue(parts[parts.length - 1]);
+      if (!to) return match;
+      suggestions.push({
+        field: FIELD_LABELS[field.toLowerCase()] ?? field,
+        from: parts.length > 1 ? unwrapValue(parts[0]) || undefined : undefined,
+        to,
+      });
+      return '';
+    },
+  );
   if (suggestions.length === 0) return { rest: trailing };
   const leftover = rest.replace(SUGGESTIONS_HEADING_RE, '').trim();
   return { suggestions, rest: leftover || undefined };
@@ -151,7 +154,9 @@ function extractCheckSections(text: string): ParsedCheckSections | null {
   // "Suggested Fact Retriever:" (no retriever selected yet) and
   // "Fact Retriever:" (one already selected) are mutually exclusive —
   // see perch_prompt.j2's CHECK AUTHORING "Response format" section.
-  const suggestedRetrieverMatch = /^Suggested Fact Retriever:\s*(.+)$/m.exec(head);
+  const suggestedRetrieverMatch = /^Suggested Fact Retriever:\s*(.+)$/m.exec(
+    head,
+  );
   const retrieverMatch = /^Fact Retriever:\s*(.+)$/m.exec(head);
   const categoryMatch = /^Suggested Category:\s*(.+)$/m.exec(head);
   const tierMatch = /^Suggested Maturity Tier:\s*(.+)$/m.exec(head);
@@ -208,7 +213,6 @@ function extractCheckSections(text: string): ParsedCheckSections | null {
     suggestions,
   };
 }
-
 
 // Module-level sentinel — a per-render symbol would never match the previous
 // render's symbol, breaking the conversationKey continuity check.
@@ -410,52 +414,57 @@ export const AssistantChatDrawer = ({
   // has the real tool-call context (logs, error excerpts, repo URL
   // from scope) and produces a far better-targeted prompt than the
   // frontend ever could. We just expose it to the user.
-  const handleCopyPrompt = useCallback(async (
-    prompt: string,
-    successMessage = 'Copied — paste into your AI coding assistant',
-  ) => {
-    try {
-      // Prefer the async Clipboard API (only available on secure
-      // contexts — https + localhost). Fall back to the legacy
-      // execCommand path so http-served Backstage instances still
-      // work — the textarea is briefly mounted off-screen so the
-      // user never sees it.
-      let succeeded = false;
-      if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(prompt);
-        succeeded = true;
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = prompt;
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        try {
-          ta.select();
-          // execCommand returns boolean — false means the browser
-          // refused to copy (focus rules, sandbox flags, etc.). Treat
-          // that as a failure so the toast tells the truth.
-          succeeded = document.execCommand('copy');
-        } finally {
-          // ``finally`` guarantees the off-screen textarea is removed
-          // even if ``select()`` / ``execCommand`` throw — otherwise
-          // a copy attempt that hits a sandbox restriction would leak
-          // a hidden element into the DOM on every click.
-          document.body.removeChild(ta);
+  const handleCopyPrompt = useCallback(
+    async (
+      prompt: string,
+      successMessage = 'Copied — paste into your AI coding assistant',
+    ) => {
+      try {
+        // Prefer the async Clipboard API (only available on secure
+        // contexts — https + localhost). Fall back to the legacy
+        // execCommand path so http-served Backstage instances still
+        // work — the textarea is briefly mounted off-screen so the
+        // user never sees it.
+        let succeeded = false;
+        if (
+          typeof navigator !== 'undefined' &&
+          navigator.clipboard?.writeText
+        ) {
+          await navigator.clipboard.writeText(prompt);
+          succeeded = true;
+        } else {
+          const ta = document.createElement('textarea');
+          ta.value = prompt;
+          ta.style.position = 'fixed';
+          ta.style.opacity = '0';
+          document.body.appendChild(ta);
+          try {
+            ta.select();
+            // execCommand returns boolean — false means the browser
+            // refused to copy (focus rules, sandbox flags, etc.). Treat
+            // that as a failure so the toast tells the truth.
+            succeeded = document.execCommand('copy');
+          } finally {
+            // ``finally`` guarantees the off-screen textarea is removed
+            // even if ``select()`` / ``execCommand`` throw — otherwise
+            // a copy attempt that hits a sandbox restriction would leak
+            // a hidden element into the DOM on every click.
+            document.body.removeChild(ta);
+          }
         }
+        if (succeeded) {
+          setCopyToast(successMessage);
+        } else {
+          setCopyToast('Copy failed — please copy manually');
+        }
+      } catch (e) {
+        setCopyToast(
+          `Copy failed: ${e instanceof Error ? e.message : 'unknown error'}`,
+        );
       }
-      if (succeeded) {
-        setCopyToast(successMessage);
-
-      } else {
-        setCopyToast('Copy failed — please copy manually');
-      }
-    } catch (e) {
-      setCopyToast(
-        `Copy failed: ${e instanceof Error ? e.message : 'unknown error'}`,
-      );
-    }
-  }, []);
+    },
+    [],
+  );
 
   const sendMessage = useCallback(
     async (rawText: string, options?: { resetHistory?: boolean }) => {
@@ -855,7 +864,9 @@ export const AssistantChatDrawer = ({
             >
               {(() => {
                 const parsedCheck =
-                  scope.caseType === 'check_authoring' ? extractCheckSections(normalised) : null;
+                  scope.caseType === 'check_authoring'
+                    ? extractCheckSections(normalised)
+                    : null;
                 if (!parsedCheck) {
                   return (
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
@@ -871,28 +882,47 @@ export const AssistantChatDrawer = ({
                       </ReactMarkdown>
                     )}
                     {parsedCheck.name && (
-                      <Box display="flex" alignItems="center" style={{ gap: 2 }}>
+                      <Box
+                        display="flex"
+                        alignItems="center"
+                        style={{ gap: 2 }}
+                      >
                         <Typography variant="body2">
                           <strong>Name:</strong> {parsedCheck.name}
                         </Typography>
                         <IconButton
                           size="small"
                           style={{ padding: 2 }}
-                          onClick={() => handleCopyPrompt(parsedCheck.name!, 'Copied — paste into the Name field')}
+                          onClick={() =>
+                            handleCopyPrompt(
+                              parsedCheck.name!,
+                              'Copied — paste into the Name field',
+                            )
+                          }
                         >
                           <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
                         </IconButton>
                       </Box>
                     )}
                     {parsedCheck.description && (
-                      <Box display="flex" alignItems="center" style={{ gap: 2 }}>
+                      <Box
+                        display="flex"
+                        alignItems="center"
+                        style={{ gap: 2 }}
+                      >
                         <Typography variant="body2">
-                          <strong>Description:</strong> {parsedCheck.description}
+                          <strong>Description:</strong>{' '}
+                          {parsedCheck.description}
                         </Typography>
                         <IconButton
                           size="small"
                           style={{ padding: 2 }}
-                          onClick={() => handleCopyPrompt(parsedCheck.description!, 'Copied — paste into the Description field')}
+                          onClick={() =>
+                            handleCopyPrompt(
+                              parsedCheck.description!,
+                              'Copied — paste into the Description field',
+                            )
+                          }
                         >
                           <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
                         </IconButton>
@@ -901,24 +931,32 @@ export const AssistantChatDrawer = ({
                     {parsedCheck.factRetriever && (
                       <Typography variant="body2">
                         <strong>
-                          {parsedCheck.isSuggestedFactRetriever ? 'Suggested Fact Retriever:' : 'Fact Retriever:'}
+                          {parsedCheck.isSuggestedFactRetriever
+                            ? 'Suggested Fact Retriever:'
+                            : 'Fact Retriever:'}
                         </strong>{' '}
                         {parsedCheck.factRetriever}
                       </Typography>
                     )}
                     {parsedCheck.category && (
                       <Typography variant="body2">
-                        <strong>Suggested Category:</strong> {parsedCheck.category}
+                        <strong>Suggested Category:</strong>{' '}
+                        {parsedCheck.category}
                       </Typography>
                     )}
                     {parsedCheck.maturityTier && (
                       <Typography variant="body2">
-                        <strong>Suggested Maturity Tier:</strong> {parsedCheck.maturityTier}
+                        <strong>Suggested Maturity Tier:</strong>{' '}
+                        {parsedCheck.maturityTier}
                       </Typography>
                     )}
                     {parsedCheck.ruleJson && (
                       <Box>
-                        <Box display="flex" alignItems="center" style={{ gap: 2 }}>
+                        <Box
+                          display="flex"
+                          alignItems="center"
+                          style={{ gap: 2 }}
+                        >
                           <Typography variant="body2">
                             <strong>Rule (json-rules-engine conditions)</strong>
                           </Typography>
@@ -926,7 +964,12 @@ export const AssistantChatDrawer = ({
                             size="small"
                             style={{ padding: 2 }}
                             aria-label="Copy rule"
-                            onClick={() => handleCopyPrompt(parsedCheck.ruleJson!, 'Copied — paste into the Rule field')}
+                            onClick={() =>
+                              handleCopyPrompt(
+                                parsedCheck.ruleJson!,
+                                'Copied — paste into the Rule field',
+                              )
+                            }
                           >
                             <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
                           </IconButton>
@@ -934,7 +977,12 @@ export const AssistantChatDrawer = ({
                         <Typography
                           variant="body2"
                           component="pre"
-                          style={{ fontFamily: 'monospace', fontSize: 12, overflowX: 'auto', margin: 0 }}
+                          style={{
+                            fontFamily: 'monospace',
+                            fontSize: 12,
+                            overflowX: 'auto',
+                            margin: 0,
+                          }}
                         >
                           {parsedCheck.ruleJson}
                         </Typography>
@@ -965,7 +1013,12 @@ export const AssistantChatDrawer = ({
                               size="small"
                               style={{ padding: 2 }}
                               aria-label={`Copy suggested ${s.field}`}
-                              onClick={() => handleCopyPrompt(s.to, `Copied — paste into the ${s.field} field`)}
+                              onClick={() =>
+                                handleCopyPrompt(
+                                  s.to,
+                                  `Copied — paste into the ${s.field} field`,
+                                )
+                              }
                             >
                               <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
                             </IconButton>

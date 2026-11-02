@@ -532,9 +532,13 @@ describe('AssistantChatDrawer check_authoring replies', () => {
     await finishStream();
 
     expect(screen.getByText('Edited rule:')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Copy rule' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Copy rule' }),
+    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy suggested Description' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy suggested Description' }),
+    );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       "Fails if the component's GitHub repository is public",
     );
@@ -566,15 +570,21 @@ describe('AssistantChatDrawer check_authoring replies', () => {
     await finishStream();
 
     const copy = async (field: string) => {
-      fireEvent.click(screen.getByRole('button', { name: `Copy suggested ${field}` }));
-      return (navigator.clipboard.writeText as jest.Mock).mock.calls.at(-1)?.[0];
+      fireEvent.click(
+        screen.getByRole('button', { name: `Copy suggested ${field}` }),
+      );
+      return (navigator.clipboard.writeText as jest.Mock).mock.calls.at(
+        -1,
+      )?.[0];
     };
     expect(await copy('Name')).toBe('At least 2 approvals');
     expect(await copy('Description')).toBe(
       'Fails if fewer than 2 approving reviews are required',
     );
     // "solution" is shown under the form's label, and the stray "`." is dropped.
-    expect(await copy('How to pass')).toBe('Require 2 approving reviews in branch protection');
+    expect(await copy('How to pass')).toBe(
+      'Require 2 approving reviews in branch protection',
+    );
     // The suggestion line must not also be read as the form's own Name
     // field — "Name:" shows once, in the suggestions block.
     expect(screen.getAllByText(/^Name:$/)).toHaveLength(1);
@@ -603,7 +613,9 @@ describe('AssistantChatDrawer check_authoring replies', () => {
     } as StreamEvent);
     await finishStream();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Copy suggested How to pass' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Copy suggested How to pass' }),
+    );
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
       "Turn on 'Require a pull request before merging' in branch protection",
     );
@@ -660,7 +672,11 @@ describe('AssistantChatDrawer check_authoring replies', () => {
     expect(JSON.parse(rule.textContent!)).toEqual({
       conditions: {
         all: [
-          { fact: 'githubDefaultBranchProtected', operator: 'equal', value: true },
+          {
+            fact: 'githubDefaultBranchProtected',
+            operator: 'equal',
+            value: true,
+          },
         ],
       },
     });
