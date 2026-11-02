@@ -3,7 +3,7 @@ import {
   createFrontendModule,
 } from '@backstage/frontend-plugin-api';
 import { AppRootWrapperBlueprint } from '@backstage/plugin-app-react';
-import { discoveryApiRef } from '@backstage/core-plugin-api';
+import { discoveryApiRef, identityApiRef } from '@backstage/core-plugin-api';
 import {
   openChoreoFetchApiRef,
   portalAssistantIntegrationApiRef,
@@ -47,9 +47,12 @@ const portalAssistantService = ApiBlueprint.make({
         // The agent is reached in direct mode, so this must be the
         // OpenChoreo-scoped fetch API that carries the IDP token.
         fetchApi: openChoreoFetchApiRef,
+        // The user's Backstage token, for the forwarder to act on their
+        // behalf (see PortalAssistantClient.streamChat).
+        identityApi: identityApiRef,
       },
-      factory: ({ discoveryApi, fetchApi }) =>
-        new PortalAssistantClient({ discoveryApi, fetchApi }),
+      factory: ({ discoveryApi, fetchApi, identityApi }) =>
+        new PortalAssistantClient({ discoveryApi, fetchApi, identityApi }),
     }),
 });
 
