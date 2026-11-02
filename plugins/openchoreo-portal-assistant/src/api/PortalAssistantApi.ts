@@ -1,8 +1,15 @@
 import {
   DiscoveryApi,
   FetchApi,
+  IdentityApi,
   createApiRef,
 } from '@backstage/core-plugin-api';
+
+/**
+ * Carries the signed-in user's Backstage token to the Backstage backend
+ * forwarder (see PortalAssistantClient.streamChat).
+ */
+export const BACKSTAGE_IDENTITY_HEADER = 'x-backstage-identity';
 
 export type ChatMessage = { role: 'user' | 'assistant'; content: string };
 
@@ -275,10 +282,32 @@ export const portalAssistantApiRef = createApiRef<PortalAssistantApi>({
 export class PortalAssistantClient implements PortalAssistantApi {
   private readonly discoveryApi: DiscoveryApi;
   private readonly fetchApi: FetchApi;
+  private readonly identityApi: IdentityApi;
 
-  constructor(options: { discoveryApi: DiscoveryApi; fetchApi: FetchApi }) {
+  constructor(options: {
+    discoveryApi: DiscoveryApi;
+    fetchApi: FetchApi;
+    identityApi: IdentityApi;
+  }) {
     this.discoveryApi = options.discoveryApi;
     this.fetchApi = options.fetchApi;
+    this.identityApi = options.identityApi;
+  }
+
+  /**
+   * The signed-in user's Backstage token, for the Backstage backend forwarder
+   * to act on the user's behalf. Direct mode puts the OpenChoreo token in
+   * `Authorization`, so this rides in its own header. The forwarder is on
+   * the Backstage backend itself and never passes this header on; without a
+   * token the chat still works, read-only.
+   */
+  private async backstageIdentityHeaders(): Promise<Record<string, string>> {
+    try {
+      const { token } = await this.identityApi.getCredentials();
+      return token ? { [BACKSTAGE_IDENTITY_HEADER]: token } : {};
+    } catch {
+      return {};
+    }
   }
 
   async streamChat(
@@ -297,6 +326,7 @@ export class PortalAssistantClient implements PortalAssistantApi {
       headers: {
         'Content-Type': 'application/json',
         'x-openchoreo-direct': 'true',
+        ...(await this.backstageIdentityHeaders()),
       },
       signal,
     });
