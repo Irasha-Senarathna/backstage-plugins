@@ -37,6 +37,7 @@ jest.mock('@backstage/core-plugin-api', () => ({
   useApi: () => ({
     streamChat: holder.streamChat,
     warmup: holder.warmup,
+    confirmChange: jest.fn(),
   }),
 }));
 
@@ -680,5 +681,50 @@ describe('AssistantChatDrawer check_authoring replies', () => {
         ],
       },
     });
+  });
+});
+
+describe('AssistantChatDrawer confirm card', () => {
+  const card = {
+    type: 'confirmation_required',
+    token: 'signed-token',
+    kind: 'update',
+    check_id: 'c1',
+    check_name: 'Default branch protection',
+    status: 'draft',
+    current_rule: '{}',
+    new_rule: '{ "all": [] }',
+    text_changes: [],
+    valid: true,
+    problems: [],
+  } as StreamEvent;
+
+  it('shows the card under the reply it came with', async () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+    sendMessage('yes');
+    await fireStreamEvent(card);
+    await fireStreamEvent({
+      type: 'done',
+      message: 'Edited rule: …',
+    } as StreamEvent);
+    await finishStream();
+
+    expect(
+      screen.getByRole('group', {
+        name: 'Save changes to "Default branch protection"',
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Save and publish' }),
+    ).toBeInTheDocument();
+  });
+
+  it('shows no card on a reply without one', async () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+    sendMessage('hello');
+    await fireStreamEvent({ type: 'done', message: 'Hi!' } as StreamEvent);
+    await finishStream();
+
+    expect(screen.queryByRole('group', { name: /Save changes/ })).toBeNull();
   });
 });

@@ -28,9 +28,11 @@ import {
   portalAssistantApiRef,
   type ChatMessage,
   type ChatScope,
+  type ConfirmationRequired,
   type StreamEvent,
 } from '../../api/PortalAssistantApi';
 import type { PinnedContext } from '../AssistantContext/AssistantDrawerContext';
+import { ConfirmCard } from '../ConfirmCard/ConfirmCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
 
@@ -337,11 +339,15 @@ export const AssistantChatDrawer = ({
   // turns with a code-level cause). The drawer uses its presence to
   // gate the per-message "Copy as prompt" affordance — the frontend
   // never synthesises this; it copies the backend payload verbatim.
+  //
+  // ``confirmation`` is the check change the agent sent with this turn
+  // (check_authoring only), rendered as a confirm card under the reply.
   type ChatItem = {
     kind: 'message';
     role: 'user' | 'assistant';
     content: string;
     fixPrompt?: string;
+    confirmation?: ConfirmationRequired;
   };
 
   const [timeline, setTimeline] = useState<ChatItem[]>([]);
@@ -508,6 +514,8 @@ export const AssistantChatDrawer = ({
 
       const controller = new AbortController();
       abortRef.current = controller;
+      // Arrives before ``done``; attached to the reply it belongs to.
+      let confirmation: ConfirmationRequired | undefined;
 
       try {
         await api.streamChat(
@@ -524,6 +532,9 @@ export const AssistantChatDrawer = ({
               case 'tool_call':
                 setToolStatus(event.activeForm ?? `Running ${event.tool}…`);
                 break;
+              case 'confirmation_required':
+                confirmation = event;
+                break;
               case 'done':
                 if (typeof event.message === 'string' && event.message !== '') {
                   setTimeline(prev => [
@@ -537,6 +548,7 @@ export const AssistantChatDrawer = ({
                       // turns where the agent surfaced a code-level
                       // cause; absent for everything else.
                       fixPrompt: event.fix_prompt || undefined,
+                      confirmation,
                     },
                   ]);
                 }
@@ -1034,6 +1046,7 @@ export const AssistantChatDrawer = ({
                   </Box>
                 );
               })()}
+              {item.confirmation && <ConfirmCard card={item.confirmation} />}
               {item.fixPrompt && (
                 // Banner sits BETWEEN the summary and the <details>
                 // expander so the affordance is visible the moment the

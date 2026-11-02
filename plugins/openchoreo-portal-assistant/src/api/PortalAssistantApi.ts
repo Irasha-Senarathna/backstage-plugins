@@ -214,10 +214,55 @@ export type ChatRequest = {
   scope?: ChatScope;
 };
 
+/** A suggested change to one text field of a check. */
+export type CheckTextChange = {
+  field: 'name' | 'description' | 'how_to_pass';
+  label: string;
+  old?: string | null;
+  new: string;
+};
+
+export type CheckStatus = 'draft' | 'published';
+
+/**
+ * A check change ready to save, sent before `done` in check-authoring chats:
+ * an edit (`kind: 'update'`) or a drafted new check (`kind: 'create'`). The
+ * drawer shows it as a confirm card; nothing is saved until the user picks
+ * a button, which sends `token` to {@link PortalAssistantApi.confirmChange}.
+ */
+export type ConfirmationRequired = {
+  type: 'confirmation_required';
+  token: string;
+  kind: 'update' | 'create';
+  check_name: string;
+  new_rule: string;
+  valid: boolean;
+  problems?: string[];
+  /** Edits only. */
+  check_id?: string | null;
+  status?: CheckStatus | null;
+  current_rule?: string | null;
+  text_changes?: CheckTextChange[];
+  /** New checks only. */
+  description?: string | null;
+  fact_ids?: string[];
+  category?: string | null;
+  tier?: string | null;
+};
+
+/** What the confirm endpoint saved. */
+export type ConfirmResult = {
+  check_id: string;
+  /** The check's status now — differs from the one asked for when only the save worked. */
+  status: CheckStatus;
+  message: string;
+};
+
 // Mirrors the StreamEvent discriminated union emitted by portal-assistant.
 // Inlined here (rather than imported from a shared package) so this
-// plugin ships independent of other openchoreo plugins. The agent is
-// read-only — there is no `actions` event variant.
+// plugin ships independent of other openchoreo plugins. The agent itself
+// never writes: a check change arrives as `confirmation_required` and is
+// saved only through confirmChange, on the user's click.
 export type StreamEvent =
   | { type: 'tool_call'; tool: string; activeForm?: string; args?: string }
   | { type: 'message_chunk'; content: string }
@@ -235,6 +280,7 @@ export type StreamEvent =
        */
       fix_prompt?: string;
     }
+  | ConfirmationRequired
   | { type: 'error'; message: string };
 
 export interface PortalAssistantApi {
@@ -243,6 +289,17 @@ export interface PortalAssistantApi {
     onEvent: (event: StreamEvent) => void,
     signal?: AbortSignal,
   ): Promise<void>;
+  /**
+   * Saves the check change on a confirm card, as the signed-in user, and
+   * leaves the check in `status`. `applyTexts` also saves the card's
+   * suggested Name / Description / How to pass. Rejects with the reason
+   * when nothing was saved.
+   */
+  confirmChange(
+    token: string,
+    status: CheckStatus,
+    applyTexts: boolean,
+  ): Promise<ConfirmResult>;
   /**
    * Fire-and-forget call that pre-populates the per-user MCP tools cache on
    * the agent so the user's first chat doesn't pay the 6-9s tool-listing
@@ -400,5 +457,38 @@ export class PortalAssistantClient implements PortalAssistantApi {
     } catch {
       // best-effort — first chat will simply pay the cache miss
     }
+  }
+
+  async confirmChange(
+    token: string,
+    status: CheckStatus,
+    applyTexts: boolean,
+  ): Promise<ConfirmResult> {
+    const base = await this.discoveryApi.getBaseUrl(
+      'openchoreo-portal-assistant-backend',
+    );
+    const response = await this.fetchApi.fetch(
+      `${base}/api/v1alpha1/portal-assistant/chat/confirm`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ token, status, applyTexts }),
+        headers: {
+          'Content-Type': 'application/json',
+          'x-openchoreo-direct': 'true',
+          ...(await this.backstageIdentityHeaders()),
+        },
+      },
+    );
+    if (!response.ok) {
+      let message = response.statusText;
+      try {
+        const body = await response.json();
+        message = body?.detail?.message ?? body?.message ?? message;
+      } catch {
+        // keep statusText
+      }
+      throw new Error(message || 'The change could not be saved.');
+    }
+    return (await response.json()) as ConfirmResult;
   }
 }
