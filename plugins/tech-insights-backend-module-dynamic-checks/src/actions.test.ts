@@ -22,6 +22,11 @@ const toolCheck = {
   rule: { conditions: JSON.stringify(conditions) },
 };
 
+// create_check / update_check input: the check plus metadata, here with
+// every metadata field left unset.
+const keepMetadata = { category: '', rank: 0, solution: '' };
+const toolSave = { ...toolCheck, metadata: keepMetadata };
+
 // The same check as the module stores and evaluates it.
 const draftCheck = {
   type: 'json-rules-engine',
@@ -228,7 +233,7 @@ describe('registerCheckActions', () => {
     it('never lets a service caller save a check', async () => {
       const { invoke, registry } = setup();
 
-      await expect(invoke('create_check', toolCheck, agent)).rejects.toThrow(
+      await expect(invoke('create_check', toolSave, agent)).rejects.toThrow(
         /requires a signed-in user/,
       );
       expect(registry.register).not.toHaveBeenCalled();
@@ -237,14 +242,14 @@ describe('registerCheckActions', () => {
     it('applies the manage permission to a user saving a check', async () => {
       const { invoke, registry } = setup({ allow: false });
 
-      await expect(invoke('create_check', toolCheck, user)).rejects.toThrow(
+      await expect(invoke('create_check', toolSave, user)).rejects.toThrow(
         /don't have the .* permission/,
       );
       expect(registry.register).not.toHaveBeenCalled();
     });
 
     it.each([
-      ['update_check', { ...toolCheck, id: 'c1' }],
+      ['update_check', { ...toolSave, id: 'c1' }],
       ['publish_check', { id: 'c1' }],
       ['unpublish_check', { id: 'c1' }],
     ])('never lets a service caller run %s', async (name, input) => {
@@ -259,7 +264,7 @@ describe('registerCheckActions', () => {
     });
 
     it.each([
-      ['update_check', { ...toolCheck, id: 'c1' }],
+      ['update_check', { ...toolSave, id: 'c1' }],
       ['publish_check', { id: 'c1' }],
       ['unpublish_check', { id: 'c1' }],
     ])(
@@ -510,7 +515,7 @@ describe('registerCheckActions', () => {
   it('create_check saves a draft for a permitted user', async () => {
     const { invoke, registry } = setup();
 
-    const { output } = await invoke('create_check', toolCheck, user);
+    const { output } = await invoke('create_check', toolSave, user);
 
     expect(registry.register).toHaveBeenCalledWith({
       ...draftCheck,
@@ -521,6 +526,46 @@ describe('registerCheckActions', () => {
       name: 'Repo must be private',
       status: 'draft',
     });
+  });
+
+  it('create_check saves the category, tier and How to pass', async () => {
+    const { invoke, registry } = setup();
+
+    await invoke(
+      'create_check',
+      {
+        ...toolCheck,
+        metadata: {
+          category: ' Security ',
+          rank: 1,
+          solution: 'Make the repository private.',
+        },
+      },
+      user,
+    );
+
+    expect(registry.register).toHaveBeenCalledWith({
+      ...draftCheck,
+      metadata: {
+        category: 'Security',
+        rank: 1,
+        solution: 'Make the repository private.',
+      },
+      id: expect.any(String),
+    });
+  });
+
+  it.each([4, -1, 1.5])('refuses a tier of %s', async rank => {
+    const { invoke, registry } = setup();
+
+    await expect(
+      invoke(
+        'create_check',
+        { ...toolSave, metadata: { ...keepMetadata, rank } },
+        user,
+      ),
+    ).rejects.toThrow();
+    expect(registry.register).not.toHaveBeenCalled();
   });
 
   describe('validate_check', () => {
@@ -557,7 +602,7 @@ describe('registerCheckActions', () => {
   });
 
   describe('update_check', () => {
-    const input = { ...toolCheck, id: 'c1' };
+    const input = { ...toolSave, id: 'c1' };
 
     it('changes the rule and texts and keeps every other field', async () => {
       const { invoke, registry } = setup();
@@ -576,6 +621,30 @@ describe('registerCheckActions', () => {
         name: 'Repo must be private',
         status: 'draft',
       });
+    });
+
+    it('sets the given metadata and keeps the rest', async () => {
+      const { invoke, registry } = setup();
+
+      await invoke(
+        'update_check',
+        {
+          ...input,
+          metadata: {
+            category: '',
+            rank: 3,
+            solution: 'Make the repo private.',
+          },
+        },
+        user,
+      );
+
+      expect(registry.update.mock.calls[0][1].metadata).toEqual({
+        category: 'security',
+        rank: 3,
+        solution: 'Make the repo private.',
+      });
+      expect(registry.update.mock.calls[0][1].links).toEqual(savedCheck.links);
     });
 
     it('refuses a rule with problems, even for a draft', async () => {

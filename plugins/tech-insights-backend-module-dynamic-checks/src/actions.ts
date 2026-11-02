@@ -84,6 +84,47 @@ type CheckToolInput = {
   rule: { conditions: string };
 };
 
+// The check-editor form's category, maturity tier and "How to pass", which
+// live in the check's metadata. Every field is required (strict function
+// calling), so "not given" is an empty string or a rank of 0.
+const metadataSchema = (z: Zod) =>
+  z
+    .object({
+      category: z
+        .string()
+        .describe(
+          'Category, e.g. "Security"; an empty string keeps the saved one',
+        ),
+      rank: z
+        .number()
+        .int()
+        .min(0)
+        .max(3)
+        .describe(
+          'Maturity tier: 1 Bronze, 2 Silver, 3 Gold; 0 keeps the saved one',
+        ),
+      solution: z
+        .string()
+        .describe(
+          'How to pass: how to fix a failing check; an empty string keeps the saved one',
+        ),
+    })
+    .describe("The check's category, maturity tier and How to pass text");
+
+type MetadataInput = { category: string; rank: number; solution: string };
+
+/** ``saved`` with the given metadata fields set; empty fields keep it. */
+function withMetadata(
+  saved: Record<string, unknown> | undefined,
+  input: MetadataInput,
+): Record<string, unknown> | undefined {
+  const metadata = { ...saved };
+  if (input.category.trim()) metadata.category = input.category.trim();
+  if (input.rank > 0) metadata.rank = input.rank;
+  if (input.solution.trim()) metadata.solution = input.solution.trim();
+  return Object.keys(metadata).length > 0 ? metadata : undefined;
+}
+
 type DraftCheck = Omit<TechInsightJsonRuleCheck, 'id'>;
 
 const isObject = (v: unknown): v is Record<string, unknown> =>
@@ -512,10 +553,11 @@ export function registerCheckActions(options: CheckActionsOptions) {
     name: 'create_check',
     title: 'Create draft check',
     description:
-      'Saves a new tech-insights check as a DRAFT and returns its id. Drafts are not evaluated until a person publishes them. ' +
+      'Saves a new tech-insights check as a DRAFT, with its category, maturity tier and How to pass text, and returns ' +
+      'its id. Drafts are not evaluated until a person publishes them. ' +
       'Requires a signed-in user who may manage checks. Dry-run the check first.',
     schema: {
-      input: z => checkInputSchema(z),
+      input: z => checkInputSchema(z).extend({ metadata: metadataSchema(z) }),
       output: z =>
         z.object({
           id: z.string(),
@@ -528,8 +570,10 @@ export function registerCheckActions(options: CheckActionsOptions) {
       await requireAccess(credentials, dynamicCheckManagePermission, {
         allowService: false,
       });
+      const metadata = withMetadata(undefined, input.metadata);
       const created = await registry.register({
         ...toDraftCheck(input),
+        ...(metadata && { metadata }),
         id: randomUUID(),
       });
       return {
@@ -585,11 +629,15 @@ export function registerCheckActions(options: CheckActionsOptions) {
     name: 'update_check',
     title: 'Update check',
     description:
-      'Replaces the name, description, fact retrievers and rule of an existing check; every other field (category, ' +
-      'tier, how to pass, links) is kept. The rule must be valid. A published check changes for every entity at once. ' +
-      'Requires a signed-in user who may manage checks.',
+      'Replaces the name, description, fact retrievers and rule of an existing check, and sets the category, tier and ' +
+      'How to pass text that are given; every other field (links, other metadata) is kept. The rule must be valid. ' +
+      'A published check changes for every entity at once. Requires a signed-in user who may manage checks.',
     schema: {
-      input: z => checkInputSchema(z).extend({ id: checkIdSchema(z) }),
+      input: z =>
+        checkInputSchema(z).extend({
+          id: checkIdSchema(z),
+          metadata: metadataSchema(z),
+        }),
       output: z =>
         z.object({
           id: z.string(),
@@ -604,9 +652,11 @@ export function registerCheckActions(options: CheckActionsOptions) {
       });
       const existing = await getExisting(input.id);
       const draft = toDraftCheck(input);
+      const metadata = withMetadata(existing.metadata, input.metadata);
       const updated: TechInsightJsonRuleCheck = {
         ...existing,
         ...draft,
+        ...(metadata && { metadata }),
         id: input.id,
         rule: { ...existing.rule, conditions: draft.rule.conditions },
       };
