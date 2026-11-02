@@ -15,6 +15,17 @@ jest.mock('@backstage/core-plugin-api', () => ({
   }),
 }));
 
+const newRule = {
+  all: [
+    { fact: 'githubDefaultBranchProtected', operator: 'equal', value: true },
+    {
+      fact: 'githubRequiredApprovingReviewCount',
+      operator: 'greaterThanInclusive',
+      value: 2,
+    },
+  ],
+};
+
 const edit: ConfirmationRequired = {
   type: 'confirmation_required',
   token: 'signed-token',
@@ -22,8 +33,20 @@ const edit: ConfirmationRequired = {
   check_id: 'c1',
   check_name: 'Default branch protection',
   status: 'draft',
-  current_rule: '{ "all": [] }',
-  new_rule: '{ "all": [ { "fact": "githubRequiredApprovals" } ] }',
+  current_rule: JSON.stringify(
+    {
+      all: [
+        {
+          fact: 'githubDefaultBranchProtected',
+          operator: 'equal',
+          value: true,
+        },
+      ],
+    },
+    null,
+    2,
+  ),
+  new_rule: JSON.stringify(newRule, null, 2),
   text_changes: [
     {
       field: 'name',
@@ -45,7 +68,9 @@ const newCheck: ConfirmationRequired = {
   fact_ids: ['githubRepositoryFactRetriever'],
   category: 'Reliability',
   tier: 'Bronze',
-  new_rule: '{ "all": [] }',
+  new_rule: JSON.stringify({
+    all: [{ fact: 'githubIsArchived', operator: 'equal', value: false }],
+  }),
   valid: true,
   problems: [],
 };
@@ -57,8 +82,11 @@ const saved = (overrides: Partial<ConfirmResult> = {}): ConfirmResult => ({
   ...overrides,
 });
 
-const buttonNames = () =>
-  screen.getAllByRole('button').map(button => button.textContent);
+const actionButtons = () =>
+  screen
+    .getAllByRole('button')
+    .map(button => button.textContent)
+    .filter(text => text);
 
 async function click(name: string) {
   await act(async () => {
@@ -71,17 +99,21 @@ beforeEach(() => {
 });
 
 describe('ConfirmCard', () => {
-  it('shows an edit with its rule, text changes and save choices', () => {
+  it('shows an edit compactly: name, status, rule, text changes', () => {
     render(<ConfirmCard card={edit} />);
 
+    expect(screen.getByText('Default branch protection')).toBeInTheDocument();
+    expect(screen.getByText('Draft')).toBeInTheDocument();
+    // Conditions read as lines, not raw JSON.
+    expect(screen.getByText('All of:')).toBeInTheDocument();
     expect(
-      screen.getByText('Save changes to "Default branch protection"'),
+      screen.getByText('githubRequiredApprovingReviewCount ≥ 2'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Now: Draft')).toBeInTheDocument();
-    expect(screen.getByText(edit.new_rule)).toBeInTheDocument();
-    expect(screen.getByText(/At least 2 approvals/)).toBeInTheDocument();
+    // A rename shows only the new name: the header has the current one.
+    expect(screen.getByText('At least 2 approvals')).toBeInTheDocument();
+    expect(screen.getAllByText('Default branch protection')).toHaveLength(1);
     expect(screen.getByText('Rule is valid')).toBeInTheDocument();
-    expect(buttonNames()).toEqual([
+    expect(actionButtons()).toEqual([
       'Save as draft',
       'Save and publish',
       'Cancel',
@@ -126,38 +158,63 @@ describe('ConfirmCard', () => {
   it('offers keep-published or unpublish for a published check', () => {
     render(<ConfirmCard card={{ ...edit, status: 'published' }} />);
 
-    expect(buttonNames()).toEqual([
+    expect(screen.getByText('Published')).toBeInTheDocument();
+    expect(actionButtons()).toEqual([
       'Save and keep published',
       'Save as draft (unpublish)',
       'Cancel',
     ]);
     expect(
       screen.getByText(
-        "Saving changes this published check for every entity's score at once.",
+        "This check is published: saving changes every entity's score at once.",
       ),
     ).toBeInTheDocument();
   });
 
-  it('shows a new check with its retriever, category and tier', () => {
+  it('shows a new check with its description, retriever, category and tier', () => {
     render(<ConfirmCard card={newCheck} />);
 
-    expect(
-      screen.getByText('Create check "Repo not archived"'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Repo not archived')).toBeInTheDocument();
+    expect(screen.getByText('New check')).toBeInTheDocument();
     expect(
       screen.getByText('Fails if the repository is archived'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('githubRepositoryFactRetriever'),
+      screen.getByText(
+        'githubRepositoryFactRetriever · Reliability · Bronze tier',
+      ),
     ).toBeInTheDocument();
-    expect(screen.getByText('Reliability')).toBeInTheDocument();
-    expect(screen.getByText('Bronze')).toBeInTheDocument();
+    expect(screen.getByText('githubIsArchived = false')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(buttonNames()).toEqual([
+    expect(actionButtons()).toEqual([
       'Save as draft',
       'Save and publish',
       'Cancel',
     ]);
+  });
+
+  it('shows a nested rule as JSON', () => {
+    const nested = JSON.stringify({
+      all: [{ any: [{ fact: 'a', operator: 'equal', value: 1 }] }],
+    });
+    render(<ConfirmCard card={{ ...newCheck, new_rule: nested }} />);
+
+    expect(screen.getByText(nested)).toBeInTheDocument();
+  });
+
+  it('copies the rule in the form the Rule field takes', async () => {
+    const writeText = jest.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    render(<ConfirmCard card={edit} />);
+
+    await click('Copy rule');
+
+    expect(JSON.parse(writeText.mock.calls[0][0])).toEqual({
+      conditions: newRule,
+    });
   });
 
   it('shows the problems and no save buttons for an invalid rule', () => {
@@ -175,7 +232,7 @@ describe('ConfirmCard', () => {
     expect(
       screen.getByText(/No registered fact retriever provides a fact named x/),
     ).toBeInTheDocument();
-    expect(buttonNames()).toEqual(['Dismiss']);
+    expect(actionButtons()).toEqual(['Dismiss']);
   });
 
   it('says plainly when the save worked but publishing did not', async () => {
@@ -214,8 +271,8 @@ describe('ConfirmCard', () => {
     await click('Save as draft');
 
     expect(screen.getByText('Saving…')).toBeInTheDocument();
-    for (const button of screen.getAllByRole('button')) {
-      expect(button).toBeDisabled();
+    for (const name of ['Save as draft', 'Save and publish', 'Cancel']) {
+      expect(screen.getByRole('button', { name })).toBeDisabled();
     }
   });
 
@@ -226,6 +283,6 @@ describe('ConfirmCard', () => {
 
     expect(holder.confirmChange).not.toHaveBeenCalled();
     expect(screen.getByText(/Not saved/)).toBeInTheDocument();
-    expect(screen.queryByRole('button')).toBeNull();
+    expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
   });
 });

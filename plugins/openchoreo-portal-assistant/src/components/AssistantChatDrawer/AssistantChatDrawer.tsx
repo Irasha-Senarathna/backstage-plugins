@@ -886,6 +886,25 @@ export const AssistantChatDrawer = ({
                     </ReactMarkdown>
                   );
                 }
+                if (item.confirmation) {
+                  // The confirm card below shows the check, rule and
+                  // suggested texts; keep only the reply's own words.
+                  const words = [
+                    parsedCheck.preamble?.replace(
+                      /^\s*Edited rule:?\s*$/im,
+                      '',
+                    ),
+                    parsedCheck.trailing,
+                  ]
+                    .map(part => part?.trim())
+                    .filter(Boolean)
+                    .join('\n\n');
+                  return words ? (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {words}
+                    </ReactMarkdown>
+                  ) : null;
+                }
                 return (
                   <Box my={1}>
                     {parsedCheck.preamble && (

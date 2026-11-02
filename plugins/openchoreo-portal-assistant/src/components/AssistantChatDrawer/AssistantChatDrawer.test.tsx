@@ -711,7 +711,7 @@ describe('AssistantChatDrawer confirm card', () => {
 
     expect(
       screen.getByRole('group', {
-        name: 'Save changes to "Default branch protection"',
+        name: 'Save check Default branch protection',
       }),
     ).toBeInTheDocument();
     expect(
@@ -726,5 +726,68 @@ describe('AssistantChatDrawer confirm card', () => {
     await finishStream();
 
     expect(screen.queryByRole('group', { name: /Save changes/ })).toBeNull();
+  });
+});
+
+describe('AssistantChatDrawer reply with a confirm card', () => {
+  const rule = {
+    all: [{ fact: 'githubIsArchived', operator: 'equal', value: false }],
+  };
+  const reply = `Edited rule:\n\n\`\`\`json\n${JSON.stringify(
+    { conditions: rule },
+    null,
+    2,
+  )}\n\`\`\`\n\nSuggested related changes:\n- Name: \`Old\` → \`New\`\n\nIf you provide the name of a component, I can test this check on it for you.`;
+
+  async function chat(withCard: boolean) {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    sendMessage('yes');
+    if (withCard) {
+      await fireStreamEvent({
+        type: 'confirmation_required',
+        token: 't',
+        kind: 'update',
+        check_id: 'c1',
+        check_name: 'Old',
+        status: 'draft',
+        current_rule: '{}',
+        new_rule: JSON.stringify(rule),
+        text_changes: [
+          { field: 'name', label: 'Name', old: 'Old', new: 'New' },
+        ],
+        valid: true,
+        problems: [],
+      } as StreamEvent);
+    }
+    await fireStreamEvent({ type: 'done', message: reply } as StreamEvent);
+    await finishStream();
+  }
+
+  it('shows the change once, in the card, and keeps the reply text', async () => {
+    await chat(true);
+
+    // Only the card's Copy rule — the reply's rule block is left out.
+    expect(screen.getAllByRole('button', { name: 'Copy rule' })).toHaveLength(
+      1,
+    );
+    expect(screen.queryByText('Suggested related changes')).toBeNull();
+    expect(
+      screen.getAllByText(/I can test this check on it for you/),
+    ).toHaveLength(1);
+    expect(screen.queryByText(/^Edited rule/)).toBeNull();
+  });
+
+  it('keeps the copyable rule and suggestions when there is no card', async () => {
+    await chat(false);
+
+    expect(screen.getAllByRole('button', { name: 'Copy rule' })).toHaveLength(
+      1,
+    );
+    expect(screen.getByText('Suggested related changes')).toBeInTheDocument();
   });
 });

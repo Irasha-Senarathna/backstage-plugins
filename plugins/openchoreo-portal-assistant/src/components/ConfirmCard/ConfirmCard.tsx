@@ -2,11 +2,15 @@ import { useState } from 'react';
 import Box from '@material-ui/core/Box';
 import Button from '@material-ui/core/Button';
 import Checkbox from '@material-ui/core/Checkbox';
+import Chip from '@material-ui/core/Chip';
 import FormControlLabel from '@material-ui/core/FormControlLabel';
+import IconButton from '@material-ui/core/IconButton';
+import Tooltip from '@material-ui/core/Tooltip';
 import Typography from '@material-ui/core/Typography';
 import { makeStyles } from '@material-ui/core/styles';
 import CheckCircleOutlineIcon from '@material-ui/icons/CheckCircleOutline';
 import ErrorOutlineIcon from '@material-ui/icons/ErrorOutline';
+import FileCopyOutlinedIcon from '@material-ui/icons/FileCopyOutlined';
 import ReportProblemOutlinedIcon from '@material-ui/icons/ReportProblemOutlined';
 import { useApi } from '@backstage/core-plugin-api';
 import {
@@ -26,11 +30,28 @@ const useStyles = makeStyles(theme => ({
     flexDirection: 'column',
     gap: theme.spacing(1),
   },
-  rule: {
+  header: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(1),
+    flexWrap: 'wrap',
+  },
+  label: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+  },
+  condition: {
     fontFamily: 'monospace',
     fontSize: 12,
-    overflowX: 'auto',
+    overflowWrap: 'anywhere',
+  },
+  json: {
+    fontFamily: 'monospace',
+    fontSize: 12,
     margin: 0,
+    whiteSpace: 'pre-wrap',
+    overflowWrap: 'anywhere',
   },
   line: {
     display: 'flex',
@@ -46,6 +67,65 @@ const useStyles = makeStyles(theme => ({
   warn: { color: theme.palette.warning.main },
   bad: { color: theme.palette.error.main },
 }));
+
+const OPERATOR_SIGNS: Record<string, string> = {
+  equal: '=',
+  notEqual: '≠',
+  greaterThan: '>',
+  greaterThanInclusive: '≥',
+  lessThan: '<',
+  lessThanInclusive: '≤',
+  in: 'in',
+  notIn: 'not in',
+};
+
+type Leaf = { fact: string; operator: string; value: unknown };
+
+/** A flat all/any rule as one line per condition; null for anything else. */
+function conditionLines(
+  ruleJson: string,
+): { joiner: 'all' | 'any'; leaves: Leaf[] } | null {
+  let rule: Record<string, unknown>;
+  try {
+    rule = JSON.parse(ruleJson);
+  } catch {
+    return null;
+  }
+  const joiner = (['all', 'any'] as const).find(key =>
+    Array.isArray(rule?.[key]),
+  );
+  if (!joiner) return null;
+  const leaves = rule[joiner] as Leaf[];
+  const flat = leaves.every(
+    leaf =>
+      leaf &&
+      typeof leaf.fact === 'string' &&
+      typeof leaf.operator === 'string',
+  );
+  return flat ? { joiner, leaves } : null;
+}
+
+/** The rule as readable conditions, or the JSON when it's nested. */
+const RuleView = ({ ruleJson }: { ruleJson: string }) => {
+  const classes = useStyles();
+  const lines = conditionLines(ruleJson);
+  if (!lines) return <pre className={classes.json}>{ruleJson}</pre>;
+  return (
+    <Box>
+      {lines.leaves.length > 1 && (
+        <Typography variant="caption" color="textSecondary">
+          {lines.joiner === 'all' ? 'All of:' : 'Any of:'}
+        </Typography>
+      )}
+      {lines.leaves.map((leaf, i) => (
+        <Typography key={i} className={classes.condition}>
+          {leaf.fact} {OPERATOR_SIGNS[leaf.operator] ?? leaf.operator}{' '}
+          {JSON.stringify(leaf.value)}
+        </Typography>
+      ))}
+    </Box>
+  );
+};
 
 type Choice = { status: CheckStatus; label: string; primary?: boolean };
 
@@ -71,10 +151,11 @@ type Phase =
   | { name: 'cancelled' };
 
 /**
- * The confirm card for a check change the assistant drafted. Nothing is
- * saved until the user picks a button; the change itself is fixed by the
- * card's signed token, the click only picks the status to end in and
- * whether the suggested texts are applied. One save per card.
+ * The confirm card for a check change the assistant drafted — the one place
+ * the change is shown. Nothing is saved until the user picks a button; the
+ * change itself is fixed by the card's signed token, the click only picks
+ * the status to end in and whether the suggested texts are applied. One
+ * save per card.
  */
 export const ConfirmCard = ({
   card,
@@ -88,8 +169,10 @@ export const ConfirmCard = ({
   const api = useApi(portalAssistantApiRef);
   const [phase, setPhase] = useState<Phase>({ name: 'open' });
   const [applyTexts, setApplyTexts] = useState(true);
+  const [copied, setCopied] = useState(false);
   const textChanges = card.text_changes ?? [];
   const problems = card.problems ?? [];
+  const isNew = card.kind === 'create';
 
   const save = async (status: CheckStatus) => {
     setPhase({ name: 'saving' });
@@ -106,75 +189,100 @@ export const ConfirmCard = ({
     }
   };
 
-  const title =
-    card.kind === 'create'
-      ? `Create check "${card.check_name}"`
-      : `Save changes to "${card.check_name}"`;
-  const publishes = (status: CheckStatus) =>
-    status === 'published' && card.status !== 'published';
+  // The rule in the form the check editor's Rule field takes.
+  const copyRule = async () => {
+    try {
+      const conditions = JSON.parse(card.new_rule);
+      await navigator.clipboard.writeText(
+        JSON.stringify({ conditions }, null, 2),
+      );
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+
+  let statusLabel = 'Draft';
+  if (isNew) statusLabel = 'New check';
+  else if (card.status === 'published') statusLabel = 'Published';
 
   return (
-    <Box className={classes.card} role="group" aria-label={title}>
-      <Typography variant="subtitle2">{title}</Typography>
+    <Box
+      className={classes.card}
+      role="group"
+      aria-label={`${isNew ? 'Create' : 'Save'} check ${card.check_name}`}
+    >
+      <Box className={classes.header}>
+        <Typography variant="subtitle2">{card.check_name}</Typography>
+        <Chip size="small" label={statusLabel} />
+      </Box>
 
-      {card.kind === 'update' && card.status && (
-        <Typography variant="caption" color="textSecondary">
-          Now: {card.status === 'published' ? 'Published' : 'Draft'}
-        </Typography>
-      )}
-      {card.kind === 'create' && (
+      {isNew && (
         <Box>
           {card.description && (
-            <Typography variant="body2">
-              <strong>Description:</strong> {card.description}
-            </Typography>
+            <Typography variant="body2">{card.description}</Typography>
           )}
-          {card.fact_ids && card.fact_ids.length > 0 && (
-            <Typography variant="body2">
-              <strong>Fact retriever:</strong> {card.fact_ids.join(', ')}
-            </Typography>
-          )}
-          {card.category && (
-            <Typography variant="body2">
-              <strong>Category:</strong> {card.category}
-            </Typography>
-          )}
-          {card.tier && (
-            <Typography variant="body2">
-              <strong>Maturity tier:</strong> {card.tier}
-            </Typography>
-          )}
+          <Typography variant="caption" color="textSecondary">
+            {[
+              card.fact_ids?.join(', '),
+              card.category,
+              card.tier && `${card.tier} tier`,
+            ]
+              .filter(Boolean)
+              .join(' · ')}
+          </Typography>
         </Box>
       )}
 
       <Box>
-        <Typography variant="body2">
-          <strong>{card.kind === 'create' ? 'Rule' : 'New rule'}</strong>
-        </Typography>
-        <pre className={classes.rule}>{card.new_rule}</pre>
+        <Box className={classes.label}>
+          <Typography variant="body2">
+            <strong>{isNew ? 'Rule' : 'New rule'}</strong>
+          </Typography>
+          <Tooltip title={copied ? 'Copied' : 'Copy rule'}>
+            <IconButton
+              size="small"
+              style={{ padding: 2 }}
+              aria-label="Copy rule"
+              onClick={copyRule}
+            >
+              <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
+            </IconButton>
+          </Tooltip>
+        </Box>
+        <RuleView ruleJson={card.new_rule} />
         {card.current_rule && (
           <details>
             <summary>
-              <Typography variant="caption">Current rule</Typography>
+              <Typography variant="caption" color="textSecondary">
+                Current rule
+              </Typography>
             </summary>
-            <pre className={classes.rule}>{card.current_rule}</pre>
+            <RuleView ruleJson={card.current_rule} />
           </details>
         )}
       </Box>
 
       {textChanges.length > 0 && (
         <Box>
-          {textChanges.map(change => (
-            <Typography key={change.field} variant="body2">
-              <strong>{change.label}:</strong>{' '}
-              {change.old && (
-                <>
-                  <s>{change.old}</s> →{' '}
-                </>
-              )}
-              {change.new}
-            </Typography>
-          ))}
+          {textChanges.map(change =>
+            // The header already shows the current name.
+            change.field === 'name' ? (
+              <Typography key={change.field} variant="body2">
+                <strong>Rename to:</strong> {change.new}
+              </Typography>
+            ) : (
+              <Typography key={change.field} variant="body2">
+                <strong>{change.label}:</strong>{' '}
+                {change.old && (
+                  <>
+                    <s>{change.old}</s> →{' '}
+                  </>
+                )}
+                {change.new}
+              </Typography>
+            ),
+          )}
           <FormControlLabel
             control={
               <Checkbox
@@ -238,15 +346,13 @@ export const ConfirmCard = ({
               {card.valid ? 'Cancel' : 'Dismiss'}
             </Button>
           </Box>
-          {card.valid &&
-            (card.status === 'published' ||
-              choicesFor(card).some(c => publishes(c.status))) && (
-              <Typography variant="caption" color="textSecondary">
-                {card.status === 'published'
-                  ? "Saving changes this published check for every entity's score at once."
-                  : "Publishing changes every entity's score at once."}
-              </Typography>
-            )}
+          {card.valid && (
+            <Typography variant="caption" color="textSecondary">
+              {card.status === 'published'
+                ? "This check is published: saving changes every entity's score at once."
+                : "Publishing changes every entity's score at once."}
+            </Typography>
+          )}
           {phase.name === 'saving' && (
             <Typography variant="body2">Saving…</Typography>
           )}
@@ -274,7 +380,7 @@ export const ConfirmCard = ({
       )}
       {phase.name === 'cancelled' && (
         <Typography variant="body2" color="textSecondary">
-          Not saved. You can still copy the rule above into the form.
+          Not saved. Use Copy rule to paste it into the form instead.
         </Typography>
       )}
     </Box>
