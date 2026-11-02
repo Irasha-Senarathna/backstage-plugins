@@ -1,4 +1,5 @@
 import Button from '@material-ui/core/Button';
+import IconButton from '@material-ui/core/IconButton';
 import SvgIcon, { type SvgIconProps } from '@material-ui/core/SvgIcon';
 import { useAssistantEnabled } from '@openchoreo/backstage-plugin-react';
 import {
@@ -35,31 +36,20 @@ const AiSparkleIcon = (props: SvgIconProps) => (
 );
 
 /**
- * Opens the Portal Assistant drawer scoped to check authoring. Rendered next
- * to "New check" on the scorecards check list through the scorecards
- * plugin's `checkAuthoringAssistantApiRef` slot (see ../../alpha.tsx).
+ * Opens the Portal Assistant drawer scoped to check authoring.
  *
  * The registered fact schemas are forwarded as
  * `ChatScope.availableFactRetrievers` so the agent only references facts
  * that actually exist instead of inventing names.
  *
- * When `check` is set (opened from the edit dialog), the check's id, text
- * and current rule are forwarded too, and each check gets its own
- * conversation so edits to different checks don't mix.
+ * When `check` is set, the check's id, text and current rule are forwarded
+ * too, and each check gets its own conversation so edits to different checks
+ * don't mix.
  */
-export const AskPortalAssistantButton = ({
-  factSchemas,
-  check,
-}: {
-  factSchemas: FactSchema[];
-  check?: DynamicCheck;
-}) => {
-  const enabled = useAssistantEnabled();
+function useOpenCheckAuthoring() {
   const { openDrawer } = useAssistantDrawer();
 
-  if (!enabled) return null;
-
-  const handleClick = () => {
+  return (factSchemas: FactSchema[], check?: DynamicCheck) => {
     const availableFactRetrievers: FactRetriever[] = factSchemas.map(
       schema => ({
         id: schema.id,
@@ -90,6 +80,24 @@ export const AskPortalAssistantButton = ({
         : 'check_authoring',
     });
   };
+}
+
+/**
+ * "Ask Portal Assistant", rendered next to "New check" on the scorecards
+ * check list and on the check edit page, through the scorecards plugin's
+ * `checkAuthoringAssistantApiRef` slot (see ../../alpha.tsx).
+ */
+export const AskPortalAssistantButton = ({
+  factSchemas,
+  check,
+}: {
+  factSchemas: FactSchema[];
+  check?: DynamicCheck;
+}) => {
+  const enabled = useAssistantEnabled();
+  const openCheckAuthoring = useOpenCheckAuthoring();
+
+  if (!enabled) return null;
 
   return (
     <Button
@@ -97,9 +105,40 @@ export const AskPortalAssistantButton = ({
       size="small"
       color="primary"
       startIcon={<AiSparkleIcon fontSize="small" />}
-      onClick={handleClick}
+      onClick={() => openCheckAuthoring(factSchemas, check)}
     >
       Ask Portal Assistant
     </Button>
+  );
+};
+
+/**
+ * The sparkle icon among a check's row actions: opens the assistant on that
+ * check, in the same conversation as "Ask Portal Assistant" on its edit
+ * page. The scorecards table supplies the tooltip and `disabled`.
+ */
+export const EditCheckWithAiButton = ({
+  factSchemas,
+  check,
+  disabled,
+}: {
+  factSchemas: FactSchema[];
+  check: DynamicCheck;
+  disabled: boolean;
+}) => {
+  const enabled = useAssistantEnabled();
+  const openCheckAuthoring = useOpenCheckAuthoring();
+
+  if (!enabled) return null;
+
+  return (
+    <IconButton
+      size="small"
+      aria-label={`Edit check ${check.name} with AI`}
+      disabled={disabled}
+      onClick={() => openCheckAuthoring(factSchemas, check)}
+    >
+      <AiSparkleIcon fontSize="small" />
+    </IconButton>
   );
 };

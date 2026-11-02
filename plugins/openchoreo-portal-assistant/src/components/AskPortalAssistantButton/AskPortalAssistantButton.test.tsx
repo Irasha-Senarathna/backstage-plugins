@@ -3,7 +3,10 @@ import type {
   DynamicCheck,
   FactSchema,
 } from '@openchoreo/backstage-plugin-tech-insights-scorecards';
-import { AskPortalAssistantButton } from './AskPortalAssistantButton';
+import {
+  AskPortalAssistantButton,
+  EditCheckWithAiButton,
+} from './AskPortalAssistantButton';
 import type { ChatScope } from '../../api/PortalAssistantApi';
 
 // Hoisted shared spies — see InvestigateLogButton.test.tsx for the rationale.
@@ -115,5 +118,64 @@ describe('AskPortalAssistantButton', () => {
     expect(JSON.parse(call.scopeOverrides.currentRule!)).toEqual(
       check.rule.conditions,
     );
+  });
+});
+
+describe('EditCheckWithAiButton', () => {
+  const button = () =>
+    screen.getByRole('button', {
+      name: 'Edit check Repo must be public with AI',
+    });
+
+  it('renders nothing when the assistant feature is disabled', () => {
+    holder.enabled = false;
+    const { container } = render(
+      <EditCheckWithAiButton
+        factSchemas={factSchemas}
+        check={check}
+        disabled={false}
+      />,
+    );
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it("opens the check's own conversation with the check being edited", () => {
+    render(
+      <EditCheckWithAiButton
+        factSchemas={factSchemas}
+        check={check}
+        disabled={false}
+      />,
+    );
+    fireEvent.click(button());
+
+    const call = firstCall();
+    // The same conversation as "Ask Portal Assistant" on the edit page.
+    expect(call.conversationKey).toBe('check_authoring:abc-123');
+    expect(call.scopeOverrides).toMatchObject({
+      caseType: 'check_authoring',
+      checkId: 'abc-123',
+      checkName: 'Repo must be public',
+      checkSolution: 'Make the repository public',
+    });
+    expect(call.scopeOverrides.availableFactRetrievers?.[0].id).toBe(
+      'githubRepoMetadataFactRetriever',
+    );
+    expect(JSON.parse(call.scopeOverrides.currentRule!)).toEqual(
+      check.rule.conditions,
+    );
+  });
+
+  it('does nothing while disabled', () => {
+    render(
+      <EditCheckWithAiButton
+        factSchemas={factSchemas}
+        check={check}
+        disabled
+      />,
+    );
+    expect(button()).toBeDisabled();
+    fireEvent.click(button());
+    expect(holder.openDrawer).not.toHaveBeenCalled();
   });
 });
