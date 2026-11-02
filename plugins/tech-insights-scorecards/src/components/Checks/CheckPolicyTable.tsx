@@ -508,6 +508,23 @@ export function CheckPolicyTable(props: CheckPolicyTableProps) {
                             </IconButton>
                           </span>
                         </Tooltip>
+                        {assistant?.RowButton && (
+                          <Tooltip
+                            title={
+                              permissions.canManage
+                                ? 'Edit with AI'
+                                : NOT_ALLOWED_TOOLTIP
+                            }
+                          >
+                            <span>
+                              <assistant.RowButton
+                                factSchemas={factSchemas}
+                                check={check}
+                                disabled={busy || !permissions.canManage}
+                              />
+                            </span>
+                          </Tooltip>
+                        )}
                         <Tooltip
                           title={
                             permissions.canManage ? 'Edit' : NOT_ALLOWED_TOOLTIP

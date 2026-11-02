@@ -5,8 +5,9 @@ import type { DynamicCheck, FactSchema } from './types';
 /**
  * Optional slot for an AI assistant that helps write checks. When a host app
  * provides it, the check list shows `LaunchButton` next to "New check" and
- * in the edit dialog; otherwise nothing is rendered. Lets an assistant plugin
- * plug in without this plugin depending on it.
+ * in the edit dialog, and `RowButton` among each check's row actions;
+ * otherwise nothing is rendered. Lets an assistant plugin plug in without
+ * this plugin depending on it.
  */
 export interface CheckAuthoringAssistantApi {
   /**
@@ -16,6 +17,16 @@ export interface CheckAuthoringAssistantApi {
   LaunchButton: ComponentType<{
     factSchemas: FactSchema[];
     check?: DynamicCheck;
+  }>;
+  /**
+   * Optional icon button among a check's row actions, for editing that check
+   * with the assistant. The table supplies the tooltip and disables it when
+   * the user may not manage checks.
+   */
+  RowButton?: ComponentType<{
+    factSchemas: FactSchema[];
+    check: DynamicCheck;
+    disabled: boolean;
   }>;
 }
 
