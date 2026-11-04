@@ -185,7 +185,7 @@ export type ChatScope = {
    * Fact retrievers registered on the tech-insights backend, forwarded so
    * the check_authoring agent can draft ``rule.conditions`` against facts
    * that actually exist instead of inventing names. Set by the check
-   * editor's "Ask Portal Assistant" launcher from the same ``/fact-schemas``
+   * editor's "Ask Portal Assistant" launcher from the same fact schemas
    * response the form itself uses to populate the retriever picker.
    */
   availableFactRetrievers?: FactRetriever[];

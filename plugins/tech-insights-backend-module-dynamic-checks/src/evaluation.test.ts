@@ -26,6 +26,8 @@ const schemas = [
     version: '0.1.0',
     entityFilter: [{ kind: 'component' }],
     githubIsArchived: { type: 'boolean', description: '' },
+    githubVisibility: { type: 'string', description: '' },
+    githubDaysSinceLastPush: { type: 'integer', description: '' },
   },
 ] as unknown as Array<Record<string, unknown> & { id: string }>;
 
@@ -219,6 +221,31 @@ describe('CheckValidator', () => {
     expect(problems.map(p => [p.code, p.path])).toEqual(
       paths.map(path => ['invalid-rule', path]),
     );
+  });
+
+  it('points at a number operator on a fact that is not a number', async () => {
+    const problems = await validator.problemsOf({
+      ...check('x', 'githubIsArchived'),
+      rule: {
+        conditions: {
+          all: [
+            {
+              fact: 'githubDaysSinceLastPush',
+              operator: 'lessThan',
+              value: 90,
+            },
+            { fact: 'githubVisibility', operator: 'greaterThan', value: 5 },
+          ],
+        },
+      },
+    });
+    expect(problems).toEqual([
+      expect.objectContaining({
+        code: 'invalid-rule',
+        path: '/conditions/all/1/operator',
+        fact: 'githubVisibility',
+      }),
+    ]);
   });
 
   it('names the unknown fact', async () => {

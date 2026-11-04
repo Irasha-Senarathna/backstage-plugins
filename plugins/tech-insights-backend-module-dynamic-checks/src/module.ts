@@ -21,6 +21,7 @@ import {
 } from './EvaluableCheckRegistry';
 import type { CheckEvaluation } from './dryRun';
 import { createEntityAccessGate } from './entityAccess';
+import { registeredFactStore } from './registeredFactStore';
 import { createDynamicChecksRouter } from './router';
 import { CheckValidator } from './validation';
 import { registerCheckActions } from './actions';
@@ -98,9 +99,10 @@ export const techInsightsModuleDynamicChecks = createBackendModule({
                 catalog,
                 auth,
               }).construct(store);
-            const validator = new CheckValidator(store);
+            const factStore = registeredFactStore(store, scheduler);
+            const validator = new CheckValidator(factStore);
             evaluation = {
-              store,
+              store: factStore,
               validator,
               checkerFor: checks =>
                 checkerOver(new StaticCheckRegistry(checks)),
