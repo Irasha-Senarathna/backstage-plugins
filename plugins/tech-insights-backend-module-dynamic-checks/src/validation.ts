@@ -181,14 +181,31 @@ const NUMBER_FACT_TYPES = new Set(['integer', 'float']);
  * Number operators on a fact that isn't a number. json-rules-engine doesn't
  * throw for these: the condition is just false for every entity, so a rule
  * like `githubVisibility greaterThan 5` builds and evaluates but can never
- * pass.
+ * pass. The same goes for `equal` with a list, which compares with `===`: it
+ * never passes, and `notEqual` with a list never fails.
  */
 function typeProblems(
   conditions: unknown,
   factTypes: Map<string, unknown>,
 ): CheckProblem[] {
   return leavesOf({ node: conditions, path: '/conditions' }).flatMap(leaf => {
-    const { fact, operator } = leaf.node as Record<string, unknown>;
+    const { fact, operator, value } = leaf.node as Record<string, unknown>;
+    if (
+      typeof fact === 'string' &&
+      Array.isArray(value) &&
+      (operator === 'equal' || operator === 'notEqual')
+    ) {
+      return [
+        {
+          code: 'invalid-rule' as const,
+          path: `${leaf.path}/operator`,
+          fact,
+          message: `${operator} compares one value, so it can't match a list; use ${
+            operator === 'equal' ? 'in' : 'notIn'
+          }.`,
+        },
+      ];
+    }
     if (typeof fact !== 'string' || !NUMBER_OPERATORS.has(String(operator))) {
       return [];
     }

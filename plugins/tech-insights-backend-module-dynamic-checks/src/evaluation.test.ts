@@ -248,6 +248,48 @@ describe('CheckValidator', () => {
     ]);
   });
 
+  it.each([
+    ['equal', 'in'],
+    ['notEqual', 'notIn'],
+  ])('points %s with a list at %s', async (operator, suggested) => {
+    const problems = await validator.problemsOf({
+      ...check('x', 'githubIsArchived'),
+      rule: {
+        conditions: {
+          any: [{ fact: 'githubVisibility', operator, value: ['private'] }],
+        },
+      },
+    });
+    expect(problems).toEqual([
+      expect.objectContaining({
+        code: 'invalid-rule',
+        path: '/conditions/any/0/operator',
+        fact: 'githubVisibility',
+        message: expect.stringContaining(`use ${suggested}`),
+      }),
+    ]);
+  });
+
+  it('accepts in and notIn with a list', async () => {
+    await expect(
+      validator.problemsOf({
+        ...check('x', 'githubIsArchived'),
+        rule: {
+          conditions: {
+            all: [
+              { fact: 'githubVisibility', operator: 'in', value: ['private'] },
+              {
+                fact: 'githubVisibility',
+                operator: 'notIn',
+                value: ['public'],
+              },
+            ],
+          },
+        },
+      }),
+    ).resolves.toEqual([]);
+  });
+
   it('names the unknown fact', async () => {
     await expect(
       validator.problemsOf(check('x', 'githubNoSuchFact')),
