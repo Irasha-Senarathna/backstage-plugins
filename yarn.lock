@@ -10540,6 +10540,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@openchoreo/backstage-plugin-tech-insights-backend-module-dynamic-checks@workspace:plugins/tech-insights-backend-module-dynamic-checks"
   dependencies:
+    "@backstage-community/plugin-tech-insights-backend": "npm:^3.0.1"
     "@backstage-community/plugin-tech-insights-backend-module-jsonfc": "npm:^0.9.0"
     "@backstage-community/plugin-tech-insights-node": "npm:^2.8.0"
     "@backstage/backend-plugin-api": "npm:^1.9.1"
