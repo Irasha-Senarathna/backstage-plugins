@@ -548,15 +548,11 @@ techInsights:
       cadence: '0 2 * * *'
       initialDelay: { seconds: 20 }
       lifecycle: { timeToLive: { days: 7 } }
-    # CodeQL and Trivy are separate retrievers so each check reads only
-    # the scanner it names in factIds.
-    githubCodeqlFactRetriever:
+    # One retriever for every scanner in techInsights.github.codeScanning; a
+    # check reads the scanner it names through the facts in its rule.
+    githubCodeScanningFactRetriever:
       cadence: '0 */6 * * *'
       initialDelay: { seconds: 40 }
-      lifecycle: { timeToLive: { days: 3 } }
-    githubTrivyFactRetriever:
-      cadence: '0 */6 * * *'
-      initialDelay: { seconds: 50 }
       lifecycle: { timeToLive: { days: 3 } }
     openchoreoComponentTypeFactRetriever:
       cadence: '0 * * * *'
@@ -573,6 +569,13 @@ techInsights:
   github:
     branchAnnotations:
       - openchoreo.io/branch
+    # Any tool whose SARIF results are uploaded to GitHub Code Scanning.
+    # Increase schemaVersion whenever this list changes, and never lower it.
+    codeScanning:
+      schemaVersion: 1
+      tools:
+        - { id: codeql, toolName: CodeQL, label: CodeQL }
+        - { id: trivy, toolName: Trivy, label: Trivy }
   # No factChecker.checks: checks are stored by
   # tech-insights-backend-module-dynamic-checks and managed on the
   # Scorecards page.

@@ -7,8 +7,11 @@ import {
   createGithubRepositoryFactRetriever,
   GITHUB_REPOSITORY_FACT_RETRIEVER_ID,
 } from './githubRepositoryFactRetriever';
-import { githubCodeqlFactRetriever } from './githubCodeqlFactRetriever';
-import { githubTrivyFactRetriever } from './githubTrivyFactRetriever';
+import {
+  createGithubCodeScanningFactRetriever,
+  GITHUB_CODE_SCANNING_FACT_RETRIEVER_ID,
+} from './githubCodeScanningFactRetriever';
+import { readCodeScanningOptions } from './options';
 
 export const techInsightsModuleGithub = createBackendModule({
   pluginId: 'tech-insights',
@@ -18,13 +21,17 @@ export const techInsightsModuleGithub = createBackendModule({
       deps: {
         factRetrievers: techInsightsFactRetrieversExtensionPoint,
         cache: coreServices.cache,
+        config: coreServices.rootConfig,
       },
-      async init({ factRetrievers, cache }) {
+      async init({ factRetrievers, cache, config }) {
         factRetrievers.addFactRetrievers({
           [GITHUB_REPOSITORY_FACT_RETRIEVER_ID]:
             createGithubRepositoryFactRetriever({ cache }),
-          githubCodeqlFactRetriever,
-          githubTrivyFactRetriever,
+          [GITHUB_CODE_SCANNING_FACT_RETRIEVER_ID]:
+            createGithubCodeScanningFactRetriever({
+              cache,
+              options: readCodeScanningOptions(config),
+            }),
         });
       },
     });
