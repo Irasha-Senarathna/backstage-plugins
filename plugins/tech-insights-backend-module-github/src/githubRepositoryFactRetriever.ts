@@ -1,13 +1,10 @@
-import type {
-  CacheService,
-  LoggerService,
-} from '@backstage/backend-plugin-api';
+import type { CacheService } from '@backstage/backend-plugin-api';
 import type { FactRetriever } from '@backstage-community/plugin-tech-insights-node';
 import { DateTime } from 'luxon';
 import {
+  cacheCursor,
   collectGithubFacts,
   unresolvedFacts,
-  type CollectionCursor,
 } from './collectGithubFacts';
 import { encodeBranch, type GithubApi } from './githubApi';
 import { resolveBranch, type GithubRepository } from './repository';
@@ -124,43 +121,6 @@ const UNRESOLVED_FACTS = unresolvedFacts(schema, 'githubRepositoryResolved');
 
 const CURSOR_KEY = `${GITHUB_REPOSITORY_FACT_RETRIEVER_ID}:cursor`;
 
-/**
- * Keeps where a rate-limited run stopped in the plugin's cache. A cache that
- * can't be reached only means the next run starts from the first entity.
- */
-function cacheCursor(
-  cache: CacheService,
-  logger: LoggerService,
-): CollectionCursor {
-  return {
-    async get() {
-      try {
-        return await cache.get<string>(CURSOR_KEY);
-      } catch (error) {
-        logger.warn(
-          `Couldn't read where the last run stopped, starting from the first entity: ${
-            (error as Error).message
-          }`,
-        );
-        return undefined;
-      }
-    },
-    async set(entityRef) {
-      try {
-        if (entityRef) {
-          await cache.set(CURSOR_KEY, entityRef, { ttl: { days: 30 } });
-        } else {
-          await cache.delete(CURSOR_KEY);
-        }
-      } catch (error) {
-        logger.warn(
-          `Couldn't record where this run stopped: ${(error as Error).message}`,
-        );
-      }
-    },
-  };
-}
-
 export function createGithubRepositoryFactRetriever({
   cache,
 }: {
@@ -262,7 +222,7 @@ export function createGithubRepositoryFactRetriever({
         },
         {
           unresolvedFacts: UNRESOLVED_FACTS,
-          cursor: cacheCursor(cache, context.logger),
+          cursor: cacheCursor(cache, context.logger, CURSOR_KEY),
         },
       ),
   };
