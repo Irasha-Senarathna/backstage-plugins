@@ -79,7 +79,9 @@ export function readCodeScanningOptions(config: Config): CodeScanningOptions {
     // GitHub matches tool_name ignoring case, so these would be the same scanner.
     const key = toolName.toLocaleLowerCase('en-US');
     if (toolNames.has(key)) {
-      throw new Error(`Scanner toolName '${toolName}' is listed more than once`);
+      throw new Error(
+        `Scanner toolName '${toolName}' is listed more than once`,
+      );
     }
     toolNames.add(key);
   }
