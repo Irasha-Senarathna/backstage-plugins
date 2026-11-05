@@ -49,6 +49,8 @@ export interface DynamicCheck extends DynamicCheckInput {
 export interface FactSchemaField {
   type: string;
   description?: string;
+  /** Anything else a retriever says about the fact; see `scannerFacts`. */
+  metadata?: Record<string, unknown>;
 }
 
 /**
