@@ -17,6 +17,35 @@ export interface Config {
        * repository's default branch.
        */
       branchAnnotations?: string[];
+      /**
+       * The scanners githubCodeScanningFactRetriever collects, for any tool
+       * whose SARIF results are uploaded to GitHub Code Scanning. Defaults to
+       * CodeQL and Trivy.
+       */
+      codeScanning?: {
+        /**
+         * Increase this whenever `tools` changes, and never lower it.
+         * tech-insights keeps the schema it already has for a version and
+         * always uses the highest, so otherwise the change has no effect.
+         * Required when `tools` is set.
+         */
+        schemaVersion?: number;
+        /**
+         * Each scanner adds seven facts. The portal assistant accepts 100
+         * facts per retriever, so list at most 14 scanners.
+         */
+        tools?: Array<{
+          /**
+           * Prefix of the scanner's fact names, e.g. `codeql` gives
+           * `codeqlOpenAlertCount`. Changing it renames the facts.
+           */
+          id: string;
+          /** The full tool name, as GitHub's code scanning page shows it. */
+          toolName: string;
+          /** The name shown in the check form. */
+          label: string;
+        }>;
+      };
     };
   };
 }
