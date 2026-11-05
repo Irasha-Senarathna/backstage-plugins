@@ -1,4 +1,6 @@
+import type { FactRetriever } from '@backstage-community/plugin-tech-insights-node';
 import type { GithubApi } from './githubApi';
+import type { CodeScanningTool } from './options';
 import type { GithubRepository } from './repository';
 
 export interface CodeScanningAlert {
@@ -9,8 +11,45 @@ export interface CodeScanningAlert {
 const PAGE_SIZE = 100;
 
 /**
+ * Whether one tool has uploaded an analysis for a branch.
+ *
+ * This is what separates a tool that never ran from one that ran and found
+ * nothing, which the alerts listing can't do: it answers 200 with an empty
+ * list for a tool with no uploads when another tool has uploaded. This
+ * endpoint answers such a tool with either a 404 or an empty list, so both
+ * mean it never ran. `ref` keeps a scan of a pull request or another branch
+ * from counting, since the alerts listing reads the default branch.
+ */
+export async function hasCodeScanningAnalysis(
+  api: GithubApi,
+  repository: GithubRepository,
+  toolName: string,
+  branch: string,
+): Promise<boolean> {
+  const { status, body } = await api.getRepo(
+    repository,
+    `/code-scanning/analyses?tool_name=${encodeURIComponent(
+      toolName,
+    )}&ref=${encodeURIComponent(`refs/heads/${branch}`)}&per_page=1`,
+  );
+  if (status === 404) {
+    return false;
+  }
+  if (status !== 200) {
+    // 403 is code scanning disabled or a token without Code scanning
+    // alerts: read — the facts can't be determined, so the entity is
+    // skipped rather than reported as never scanned.
+    throw new Error(
+      `GET ${toolName} code scanning analyses of ${repository.owner}/${repository.name} returned HTTP ${status}`,
+    );
+  }
+  return (body as unknown[]).length > 0;
+}
+
+/**
  * Open GitHub Code Scanning alerts reported by one tool, or `undefined` when
- * that tool has never uploaded an analysis for the repository (HTTP 404).
+ * the repository has no analyses at all (HTTP 404). An empty list doesn't mean
+ * the tool ran, so check `hasCodeScanningAnalysis` first.
  *
  * `toolName` is matched against the SARIF `tool.driver.name` of each upload,
  * and the listing has no `category` filter, so alerts from every upload of
@@ -49,11 +88,11 @@ export async function listOpenCodeScanningAlerts(
 }
 
 /**
- * The six `<prefix>*` facts for one scanning tool. When the tool has never
+ * The seven `<prefix>*` facts for one scanning tool. When the tool has never
  * run, or the component names no GitHub repository, `<prefix>ScanEnabled` is
  * false and every count is null, so checks fail the component instead of
- * skipping it. Alerts without a security severity (quality-only rules) are
- * not counted.
+ * skipping it. Alerts without a security severity (quality-only rules, or a
+ * tool that reports none) count only towards `<prefix>OpenAlertCount`.
  */
 export function codeScanningFacts(
   prefix: string,
@@ -66,6 +105,7 @@ export function codeScanningFacts(
       [`${prefix}OpenHighAlertCount`]: null,
       [`${prefix}OpenMediumAlertCount`]: null,
       [`${prefix}OpenLowAlertCount`]: null,
+      [`${prefix}OpenAlertCount`]: null,
       [`${prefix}HasOpenCriticalAlerts`]: null,
     };
   }
@@ -78,6 +118,63 @@ export function codeScanningFacts(
     [`${prefix}OpenHighAlertCount`]: count('high'),
     [`${prefix}OpenMediumAlertCount`]: count('medium'),
     [`${prefix}OpenLowAlertCount`]: count('low'),
+    [`${prefix}OpenAlertCount`]: alerts.length,
     [`${prefix}HasOpenCriticalAlerts`]: critical > 0,
   };
+}
+
+type FactSchemaField = FactRetriever['schema'][string];
+
+/**
+ * The schema of one tool's facts. `measure` names the same fact across tools,
+ * so a check can move from one scanner to another without relying on the shape
+ * of fact names.
+ */
+export function codeScanningSchema(
+  tool: CodeScanningTool,
+): FactRetriever['schema'] {
+  const { id, label } = tool;
+  const fact = (
+    name: string,
+    type: FactSchemaField['type'],
+    description: string,
+  ): [string, FactSchemaField] => [
+    `${id}${name}`,
+    {
+      type,
+      description,
+      metadata: {
+        scanner: id,
+        scannerLabel: label,
+        measure: `${name.charAt(0).toLowerCase()}${name.slice(1)}`,
+      },
+    },
+  ];
+  const severityCount = (severity: string) =>
+    fact(
+      `Open${severity.charAt(0).toUpperCase()}${severity.slice(1)}AlertCount`,
+      'integer',
+      `Open ${label} alerts with security severity ${severity}`,
+    );
+  return Object.fromEntries([
+    fact(
+      'ScanEnabled',
+      'boolean',
+      `Whether ${label} has uploaded an analysis for the repository's default branch. When false (it never ran, or the component names no GitHub repository), every other fact is null`,
+    ),
+    severityCount('critical'),
+    severityCount('high'),
+    severityCount('medium'),
+    severityCount('low'),
+    fact(
+      'OpenAlertCount',
+      'integer',
+      `All open ${label} alerts on the default branch. The severity counts leave out alerts with no security severity, so use this fact for a scanner that doesn't report one`,
+    ),
+    fact(
+      'HasOpenCriticalAlerts',
+      'boolean',
+      `Whether there is at least one open critical ${label} alert`,
+    ),
+  ]);
 }
