@@ -14,7 +14,7 @@ export interface GithubFactsOptions {
 
 /** A scanner whose SARIF results are uploaded to GitHub Code Scanning. */
 export interface CodeScanningTool {
-  /** Prefix of the scanner's fact names, e.g. `codeql`. */
+  /** Prefix of the scanner's fact names, and its value in the `scanner` fact. */
   id: string;
   /** The tool's name in GitHub Code Scanning, sent as `tool_name`. */
   toolName: string;

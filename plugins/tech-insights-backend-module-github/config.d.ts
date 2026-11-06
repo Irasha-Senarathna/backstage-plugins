@@ -31,18 +31,20 @@ export interface Config {
          */
         schemaVersion?: number;
         /**
-         * Each scanner adds seven facts. The portal assistant accepts 100
-         * facts per retriever, so list at most 14 scanners.
+         * Each scanner adds seven facts, on top of the shared `scanner` fact.
+         * The portal assistant accepts 100 facts per retriever, so list at
+         * most 14 scanners.
          */
         tools?: Array<{
           /**
            * Prefix of the scanner's fact names, e.g. `codeql` gives
-           * `codeqlOpenAlertCount`. Changing it renames the facts.
+           * `codeqlOpenAlertCount`, and its value in the `scanner` fact.
+           * Changing it renames the facts.
            */
           id: string;
           /** The full tool name, as GitHub's code scanning page shows it. */
           toolName: string;
-          /** The name shown in the check form. */
+          /** The name used in fact descriptions. */
           label: string;
         }>;
       };

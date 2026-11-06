@@ -117,6 +117,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
       githubWithUploads({ CodeQL: [], Trivy: [] });
       const [{ facts }] = await run();
       expect(facts).toEqual({
+        scanner: ['codeql', 'trivy'],
         ...codeScanningFacts('codeql', []),
         ...codeScanningFacts('trivy', []),
       });
@@ -129,6 +130,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
       githubWithUploads({ CodeQL: alerts('critical', 1) });
       const [{ facts }] = await run();
       expect(facts).toMatchObject({
+        scanner: ['codeql'],
         codeqlScanEnabled: true,
         codeqlOpenCriticalAlertCount: 1,
         trivyScanEnabled: false,
@@ -161,6 +163,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
       githubWithUploads({});
       const [{ facts }] = await run();
       expect(facts).toEqual({
+        scanner: [],
         ...codeScanningFacts('codeql', undefined),
         ...codeScanningFacts('trivy', undefined),
       });
@@ -191,6 +194,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
       });
       const [{ facts }] = await run();
       expect(facts).toEqual({
+        scanner: ['codeql', 'trivy'],
         codeqlScanEnabled: true,
         codeqlOpenCriticalAlertCount: 1,
         codeqlOpenHighAlertCount: 0,
@@ -235,6 +239,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
       mockGetEntities.mockResolvedValue({ items: [component('a')] });
       const [{ facts }] = await run();
       expect(facts).toEqual({
+        scanner: null,
         ...codeScanningFacts('codeql', undefined),
         ...codeScanningFacts('trivy', undefined),
       });
@@ -244,6 +249,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
     it('reports not enabled for a repository GitHub cannot find', async () => {
       mockGetRepo.mockResolvedValue({ status: 404 });
       const [{ facts }] = await run();
+      expect(facts.scanner).toBeNull();
       expect(facts.codeqlScanEnabled).toBe(false);
       expect(facts.trivyScanEnabled).toBe(false);
     });
@@ -310,7 +316,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
     });
 
     it('takes its schema version from the configured version', () => {
-      expect(retriever({ schemaVersion: 3 }).version).toBe('1.3.0');
+      expect(retriever({ schemaVersion: 3 }).version).toBe('2.3.0');
     });
 
     it('supports another scanner through configuration alone', async () => {
@@ -325,7 +331,11 @@ describe('createGithubCodeScanningFactRetriever', () => {
       );
 
       const [{ facts }] = await run(options);
+      expect(retriever(options).schema.scanner.description).toContain(
+        'out of: codeql, trivy, semgrep.',
+      );
       expect(facts).toMatchObject({
+        scanner: ['semgrep'],
         semgrepScanEnabled: true,
         semgrepOpenHighAlertCount: 2,
         codeqlScanEnabled: false,

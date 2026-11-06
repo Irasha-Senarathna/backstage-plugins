@@ -125,6 +125,18 @@ export function codeScanningFacts(
 
 type FactSchemaField = FactRetriever['schema'][string];
 
+/**
+ * The schema of the `scanner` fact. It's a list because an entity has one row
+ * of facts and a repository can have several scanners.
+ */
+export function scannerSchema(tools: CodeScanningTool[]): FactSchemaField {
+  const ids = tools.map(tool => tool.id).join(', ');
+  return {
+    type: 'set',
+    description: `The scanners that uploaded an analysis for the repository's default branch, out of: ${ids}. A list, so use contains or doesNotContain. Empty when none ran; null when the component names no GitHub repository`,
+  };
+}
+
 /** The schema of one tool's facts. */
 export function codeScanningSchema(
   tool: CodeScanningTool,

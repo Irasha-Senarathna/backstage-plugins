@@ -5,6 +5,7 @@ import {
   codeScanningSchema,
   hasCodeScanningAnalysis,
   listOpenCodeScanningAlerts,
+  scannerSchema,
 } from './codeScanningFacts';
 
 const repository = {
@@ -223,5 +224,23 @@ describe('codeScanningSchema', () => {
     Object.values(schema).forEach(field =>
       expect(field.description.length).toBeLessThanOrEqual(512),
     );
+  });
+});
+
+describe('scannerSchema', () => {
+  const tools = [
+    { id: 'codeql', toolName: 'CodeQL', label: 'CodeQL' },
+    { id: 'semgrep', toolName: 'Semgrep OSS', label: 'Semgrep' },
+  ];
+
+  it('is a list that names the configured scanners and the operators to use', () => {
+    const { type, description } = scannerSchema(tools);
+    expect(type).toBe('set');
+    expect(description).toContain('out of: codeql, semgrep.');
+    expect(description).toContain('use contains or doesNotContain');
+  });
+
+  it('fits the description within what the portal assistant accepts', () => {
+    expect(scannerSchema(tools).description.length).toBeLessThanOrEqual(512);
   });
 });

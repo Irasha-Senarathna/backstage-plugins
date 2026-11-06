@@ -6,6 +6,7 @@ import {
   codeScanningSchema,
   hasCodeScanningAnalysis,
   listOpenCodeScanningAlerts,
+  scannerSchema,
 } from './codeScanningFacts';
 import type { CodeScanningOptions } from './options';
 
@@ -17,7 +18,8 @@ const CURSOR_KEY = `${GITHUB_CODE_SCANNING_FACT_RETRIEVER_ID}:cursor`;
 /**
  * One retriever for every configured scanner, with facts named per scanner
  * (`codeqlOpenAlertCount`, `trivyOpenAlertCount`) so a check reads only the
- * scanner it names in its rule.
+ * scanner it names in its rule. The `scanner` fact lists the scanners that ran,
+ * so a rule can also require one: `scanner contains trivy`.
  *
  * All scanners share one row of facts per entity. They also share an endpoint
  * and a token, so an error for one is treated as an error for all: the entity
@@ -31,24 +33,30 @@ export function createGithubCodeScanningFactRetriever({
   cache: CacheService;
   options: CodeScanningOptions;
 }): FactRetriever {
-  const unresolvedFacts = Object.fromEntries(
-    tools.flatMap(tool =>
-      Object.entries(codeScanningFacts(tool.id, undefined)),
+  const unresolvedFacts = {
+    scanner: null,
+    ...Object.fromEntries(
+      tools.flatMap(tool =>
+        Object.entries(codeScanningFacts(tool.id, undefined)),
+      ),
     ),
-  );
+  };
 
   return {
     id: GITHUB_CODE_SCANNING_FACT_RETRIEVER_ID,
     // The first number is for changes to the facts here; the second is for
     // changes to the configured scanners. tech-insights uses the highest.
-    version: `1.${schemaVersion}.0`,
+    version: `2.${schemaVersion}.0`,
     title: 'GitHub Code Scanning',
     description:
-      'Open alerts by severity for each configured scanner on the default branch, read from GitHub Code Scanning.',
+      'Which configured scanners ran on the default branch, and the open alerts of each by severity, read from GitHub Code Scanning.',
     entityFilter: [{ kind: 'component' }],
-    schema: Object.fromEntries(
-      tools.flatMap(tool => Object.entries(codeScanningSchema(tool))),
-    ),
+    schema: {
+      scanner: scannerSchema(tools),
+      ...Object.fromEntries(
+        tools.flatMap(tool => Object.entries(codeScanningSchema(tool))),
+      ),
+    },
     handler: context =>
       collectGithubFacts(
         context,
@@ -64,6 +72,7 @@ export function createGithubCodeScanningFactRetriever({
           }
           const branch = String(repo.body.default_branch);
 
+          const scanner: string[] = [];
           const facts: Record<string, boolean | number | null> = {};
           for (const { id, toolName } of tools) {
             const ran = await hasCodeScanningAnalysis(
@@ -72,12 +81,13 @@ export function createGithubCodeScanningFactRetriever({
               toolName,
               branch,
             );
+            if (ran) scanner.push(id);
             const alerts = ran
               ? await listOpenCodeScanningAlerts(api, repository, toolName)
               : undefined;
             Object.assign(facts, codeScanningFacts(id, alerts));
           }
-          return facts;
+          return { scanner, ...facts };
         },
         {
           unresolvedFacts,
