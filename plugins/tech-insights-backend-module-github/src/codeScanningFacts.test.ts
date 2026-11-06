@@ -212,32 +212,11 @@ describe('codeScanningSchema', () => {
     );
   });
 
-  it('tags every fact with its scanner and measure', () => {
+  it('describes each fact with the scanner label', () => {
     expect(schema.trivyOpenCriticalAlertCount).toEqual({
       type: 'integer',
       description: 'Open Trivy scanner alerts with security severity critical',
-      metadata: {
-        scanner: 'trivy',
-        scannerLabel: 'Trivy scanner',
-        measure: 'openCriticalAlertCount',
-      },
     });
-    Object.values(schema).forEach(field =>
-      expect(field.metadata).toEqual({
-        scanner: 'trivy',
-        scannerLabel: 'Trivy scanner',
-        measure: expect.any(String),
-      }),
-    );
-  });
-
-  it('gives the same measures to every scanner, so facts map across them', () => {
-    const measures = (id: string) =>
-      Object.values(codeScanningSchema({ ...tool, id })).map(
-        field => field.metadata?.measure,
-      );
-    expect(measures('semgrep')).toEqual(measures('codeql'));
-    expect(new Set(measures('codeql')).size).toBe(7);
   });
 
   it('fits the descriptions within what the portal assistant accepts', () => {

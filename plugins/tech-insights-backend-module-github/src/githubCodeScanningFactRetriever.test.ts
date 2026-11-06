@@ -320,7 +320,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
       expect(retriever(options).schema.semgrepOpenHighAlertCount).toMatchObject(
         {
           type: 'integer',
-          metadata: { scanner: 'semgrep', scannerLabel: 'Semgrep' },
+          description: 'Open Semgrep alerts with security severity high',
         },
       );
 

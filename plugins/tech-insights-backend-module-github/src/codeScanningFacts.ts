@@ -125,11 +125,7 @@ export function codeScanningFacts(
 
 type FactSchemaField = FactRetriever['schema'][string];
 
-/**
- * The schema of one tool's facts. `measure` names the same fact across tools,
- * so a check can move from one scanner to another without relying on the shape
- * of fact names.
- */
+/** The schema of one tool's facts. */
 export function codeScanningSchema(
   tool: CodeScanningTool,
 ): FactRetriever['schema'] {
@@ -138,18 +134,7 @@ export function codeScanningSchema(
     name: string,
     type: FactSchemaField['type'],
     description: string,
-  ): [string, FactSchemaField] => [
-    `${id}${name}`,
-    {
-      type,
-      description,
-      metadata: {
-        scanner: id,
-        scannerLabel: label,
-        measure: `${name.charAt(0).toLowerCase()}${name.slice(1)}`,
-      },
-    },
-  ];
+  ): [string, FactSchemaField] => [`${id}${name}`, { type, description }];
   const severityCount = (severity: string) =>
     fact(
       `Open${severity.charAt(0).toUpperCase()}${severity.slice(1)}AlertCount`,
