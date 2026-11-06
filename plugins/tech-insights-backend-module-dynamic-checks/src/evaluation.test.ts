@@ -28,6 +28,7 @@ const schemas = [
     githubIsArchived: { type: 'boolean', description: '' },
     githubVisibility: { type: 'string', description: '' },
     githubDaysSinceLastPush: { type: 'integer', description: '' },
+    githubTopics: { type: 'set', description: '' },
   },
 ] as unknown as Array<Record<string, unknown> & { id: string }>;
 
@@ -288,6 +289,48 @@ describe('CheckValidator', () => {
         },
       }),
     ).resolves.toEqual([]);
+  });
+
+  describe('list facts', () => {
+    const problemsOfCondition = (condition: {
+      operator: string;
+      value: string | number | string[];
+      path?: string;
+    }) =>
+      validator.problemsOf({
+        ...check('x', 'githubIsArchived'),
+        rule: {
+          conditions: { all: [{ fact: 'githubTopics', ...condition }] },
+        },
+      });
+
+    it.each([
+      ['equal', 'security'],
+      ['notEqual', 'security'],
+      ['equal', ['security']],
+      ['in', ['security']],
+      ['notIn', ['security']],
+      ['greaterThan', 1],
+    ])('rejects %s with %j', async (operator, value) => {
+      await expect(problemsOfCondition({ operator, value })).resolves.toEqual([
+        expect.objectContaining({
+          code: 'invalid-rule',
+          path: '/conditions/all/0/operator',
+          fact: 'githubTopics',
+          message: expect.stringContaining('use contains or doesNotContain'),
+        }),
+      ]);
+    });
+
+    it.each([
+      [{ operator: 'contains', value: 'security' }],
+      [{ operator: 'doesNotContain', value: 'security' }],
+      [{ operator: 'someFact:equal', value: 'security' }],
+      [{ operator: 'everyFact:notEqual', value: 'security' }],
+      [{ path: '$[0]', operator: 'equal', value: 'security' }],
+    ])('accepts %j', async condition => {
+      await expect(problemsOfCondition(condition)).resolves.toEqual([]);
+    });
   });
 
   it('names the unknown fact', async () => {

@@ -177,19 +177,48 @@ const NUMBER_OPERATORS = new Set([
 /** Fact schema types whose values are numbers. */
 const NUMBER_FACT_TYPES = new Set(['integer', 'float']);
 
+/** The plain operators that look inside a list fact. */
+const LIST_FACT_OPERATORS = new Set(['contains', 'doesNotContain']);
+
 /**
  * Number operators on a fact that isn't a number. json-rules-engine doesn't
  * throw for these: the condition is just false for every entity, so a rule
  * like `githubVisibility greaterThan 5` builds and evaluates but can never
  * pass. The same goes for `equal` with a list, which compares with `===`: it
  * never passes, and `notEqual` with a list never fails.
+ *
+ * Other plain operators on a list fact compare the whole list too: `equal` and
+ * `in` never pass, while `notEqual` and `notIn` always do. A `path` reads one
+ * item and a decorator like `someFact:equal` tests each item, so those are fine.
  */
 function typeProblems(
   conditions: unknown,
   factTypes: Map<string, unknown>,
 ): CheckProblem[] {
   return leavesOf({ node: conditions, path: '/conditions' }).flatMap(leaf => {
-    const { fact, operator, value } = leaf.node as Record<string, unknown>;
+    const {
+      fact,
+      operator,
+      path: factPath,
+      value,
+    } = leaf.node as Record<string, unknown>;
+    if (
+      typeof fact === 'string' &&
+      typeof operator === 'string' &&
+      factTypes.get(fact) === 'set' &&
+      factPath === undefined &&
+      !operator.includes(':') &&
+      !LIST_FACT_OPERATORS.has(operator)
+    ) {
+      return [
+        {
+          code: 'invalid-rule' as const,
+          path: `${leaf.path}/operator`,
+          fact,
+          message: `${fact} is a list, so ${operator} can't test what it holds; use contains or doesNotContain.`,
+        },
+      ];
+    }
     if (
       typeof fact === 'string' &&
       Array.isArray(value) &&
