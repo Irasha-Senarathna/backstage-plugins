@@ -43,7 +43,6 @@
     "json-rules-engine": "^7.0.0"
   },
   "devDependencies": {
-    "@backstage-community/plugin-tech-insights-backend": "^3.0.1",
     "@backstage/backend-test-utils": "^1.11.3",
     "@backstage/cli": "^0.36.2",
     "@types/express": "4.17.21",
