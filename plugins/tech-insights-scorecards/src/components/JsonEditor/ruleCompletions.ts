@@ -9,8 +9,6 @@ import { syntaxTree } from '@codemirror/language';
 import type { EditorState } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
 import type { SyntaxNode } from '@lezer/common';
-import { factFieldsOf, type FactSchema } from '../../api/types';
-import { isFactForScanner } from '../Checks/scannerFacts';
 import { propertyKey, siblingString, valueContextAt } from './jsonTree';
 import { RULE_OPERATORS, RULE_OPERATOR_DECORATORS } from './operators';
 
@@ -20,27 +18,6 @@ export interface FactOption {
   type: string;
   description?: string;
   retriever: string;
-}
-
-/** The chosen retrievers' facts to suggest, limited to `scanner` when given. */
-export function ruleFactOptions(
-  factIds: string[],
-  factSchemas: FactSchema[],
-  scanner?: string,
-): FactOption[] {
-  return factIds.flatMap(id => {
-    const schema = factSchemas.find(s => s.id === id);
-    return schema
-      ? factFieldsOf(schema)
-          .filter(({ field }) => isFactForScanner(field, scanner))
-          .map(({ name, field }) => ({
-            name,
-            type: field.type,
-            description: field.description,
-            retriever: id,
-          }))
-      : [];
-  });
 }
 
 /**

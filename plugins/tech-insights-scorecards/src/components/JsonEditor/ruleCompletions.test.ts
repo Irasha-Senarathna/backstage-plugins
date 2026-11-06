@@ -5,12 +5,7 @@ import {
 import { json } from '@codemirror/lang-json';
 import { EditorState, type TransactionSpec } from '@codemirror/state';
 import type { EditorView } from '@codemirror/view';
-import type { FactSchema } from '../../api/types';
-import {
-  ruleCompletionSource,
-  ruleFactOptions,
-  type FactOption,
-} from './ruleCompletions';
+import { ruleCompletionSource, type FactOption } from './ruleCompletions';
 
 const FACTS: FactOption[] = [
   {
@@ -168,53 +163,5 @@ describe('ruleCompletionSource', () => {
     ['in another property', '{ "name": "|" }'],
   ])('suggests nothing %s', (_label, doc) => {
     expect(complete(doc).result).toBeNull();
-  });
-});
-
-describe('ruleFactOptions', () => {
-  const tagged = (scanner: string) => ({
-    type: 'integer',
-    metadata: { scanner, scannerLabel: scanner, measure: 'openAlertCount' },
-  });
-  const schemas: FactSchema[] = [
-    {
-      id: 'scanning',
-      version: '1.1.0',
-      trivyOpenAlertCount: tagged('trivy'),
-      codeqlOpenAlertCount: tagged('codeql'),
-    },
-    {
-      id: 'repository',
-      version: '0.1.0',
-      githubIsArchived: { type: 'boolean', description: 'Archived' },
-    },
-    { id: 'notSelected', version: '0.1.0', other: { type: 'string' } },
-  ];
-  const names = (scanner?: string) =>
-    ruleFactOptions(['scanning', 'repository'], schemas, scanner).map(
-      fact => fact.name,
-    );
-
-  it('offers the facts of the chosen retrievers when no scanner is selected', () => {
-    expect(names()).toEqual([
-      'trivyOpenAlertCount',
-      'codeqlOpenAlertCount',
-      'githubIsArchived',
-    ]);
-  });
-
-  it('offers only the selected scanner, and facts that belong to no scanner', () => {
-    expect(names('trivy')).toEqual(['trivyOpenAlertCount', 'githubIsArchived']);
-  });
-
-  it('keeps what each suggestion shows', () => {
-    expect(ruleFactOptions(['repository'], schemas, 'trivy')).toEqual([
-      {
-        name: 'githubIsArchived',
-        type: 'boolean',
-        description: 'Archived',
-        retriever: 'repository',
-      },
-    ]);
   });
 });
