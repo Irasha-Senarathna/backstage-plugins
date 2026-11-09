@@ -182,6 +182,55 @@ function describeProblem(problem: CheckProblem): string {
     : problem.message;
 }
 
+/**
+ * The kinds an entity filter matches, or undefined when it matches every
+ * kind: no filter, or an entry without a kind. A filter is one object or an
+ * array of them, any of which may match.
+ */
+function kindsOfFilter(filter: unknown): string[] | undefined {
+  const entries = [filter ?? []].flat() as unknown[];
+  if (entries.length === 0) return undefined;
+  const kinds: string[] = [];
+  for (const entry of entries) {
+    if (!isObject(entry)) return undefined;
+    const key = Object.keys(entry).find(k => k.toLowerCase() === 'kind');
+    const named = key
+      ? [entry[key]].flat().filter((v): v is string => typeof v === 'string')
+      : [];
+    if (named.length === 0) return undefined;
+    kinds.push(...named);
+  }
+  return kinds;
+}
+
+/**
+ * The kinds every selected fact retriever collects facts for, or undefined
+ * when none of them is limited to particular kinds. Empty means they have no
+ * kind in common, so the check could never have a result.
+ */
+async function sharedKinds(
+  evaluation: CheckEvaluation,
+  factIds: string[],
+): Promise<string[] | undefined> {
+  const schemas = await evaluation.store.getLatestSchemas(factIds);
+  let shared: string[] | undefined;
+  for (const schema of schemas) {
+    const kinds = kindsOfFilter(schema.entityFilter);
+    if (kinds) {
+      const lower = kinds.map(kind => kind.toLowerCase());
+      shared = shared
+        ? shared.filter(kind => lower.includes(kind.toLowerCase()))
+        : kinds;
+    }
+  }
+  return shared;
+}
+
+const noSharedKind = (factIds: string[]) =>
+  `${factIds.join(
+    ', ',
+  )} don't collect facts for any of the same entity kinds, so the check would never have a result.`;
+
 function toEntityRef(entity: string): string {
   try {
     return stringifyEntityRef(parseEntityRef(entity.trim()));
@@ -554,7 +603,8 @@ export function registerCheckActions(options: CheckActionsOptions) {
     title: 'Create draft check',
     description:
       'Saves a new tech-insights check as a DRAFT, with its category, maturity tier and How to pass text, and returns ' +
-      'its id. Drafts are not evaluated until a person publishes them. ' +
+      'its id. It applies to the entity kinds its fact retrievers collect facts for. ' +
+      'Drafts are not evaluated until a person publishes them. ' +
       'Requires a signed-in user who may manage checks. Dry-run the check first.',
     schema: {
       input: z => checkInputSchema(z).extend({ metadata: metadataSchema(z) }),
@@ -571,8 +621,13 @@ export function registerCheckActions(options: CheckActionsOptions) {
         allowService: false,
       });
       const metadata = withMetadata(undefined, input.metadata);
+      const kinds = await sharedKinds(requireEvaluation(), input.factIds);
+      if (kinds?.length === 0) {
+        throw new InputError(noSharedKind(input.factIds));
+      }
       const created = await registry.register({
         ...toDraftCheck(input),
+        ...(kinds && { filter: { kind: kinds } }),
         ...(metadata && { metadata }),
         id: randomUUID(),
       });
@@ -591,7 +646,8 @@ export function registerCheckActions(options: CheckActionsOptions) {
     title: 'Validate check rule',
     description:
       'Reports every problem that stops a rule from being evaluated: an invalid shape or operator, an unknown fact ' +
-      'retriever, or a fact the selected retrievers do not provide. Each problem names the condition it points at. ' +
+      'retriever, a fact the selected retrievers do not provide, or retrievers with no entity kind in common. Each ' +
+      'problem names the condition it points at. Also returns the entity kinds the check can apply to (empty: any kind). ' +
       'Nothing is saved. Use it to check an edited rule when no component is named to dry-run against.',
     schema: {
       input: z =>
@@ -603,6 +659,11 @@ export function registerCheckActions(options: CheckActionsOptions) {
         z.object({
           valid: z.boolean(),
           problems: z.array(z.string()).describe('One line per problem'),
+          kinds: z
+            .array(z.string())
+            .describe(
+              'Entity kinds the selected retrievers collect facts for; empty when they are not limited to particular kinds',
+            ),
         }),
     },
     attributes: { readOnly: true, destructive: false, idempotent: true },
@@ -610,16 +671,21 @@ export function registerCheckActions(options: CheckActionsOptions) {
       await requireAccess(credentials, dynamicCheckManagePermission, {
         allowService: true,
       });
-      const problems = await requireEvaluation().validator.problemsOf({
+      const evaluation = requireEvaluation();
+      const found = await evaluation.validator.problemsOf({
         type: 'json-rules-engine',
         name: '',
         factIds: input.factIds,
         rule: { conditions: parseConditions(input.rule.conditions) },
       });
+      const kinds = await sharedKinds(evaluation, input.factIds);
+      const problems = found.map(describeProblem);
+      if (kinds?.length === 0) problems.push(noSharedKind(input.factIds));
       return {
         output: {
           valid: problems.length === 0,
-          problems: problems.map(describeProblem),
+          problems,
+          kinds: kinds ?? [],
         },
       };
     },

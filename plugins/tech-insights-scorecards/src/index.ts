@@ -25,6 +25,7 @@ export { DynamicChecksClient } from './api/DynamicChecksClient';
 export { checkAuthoringAssistantApiRef } from './api/CheckAuthoringAssistantApi';
 export type { CheckAuthoringAssistantApi } from './api/CheckAuthoringAssistantApi';
 export { factFieldsOf } from './api/types';
+export { kindsOfFilter } from './kinds';
 export type {
   CheckLink,
   CheckProblem,

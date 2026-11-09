@@ -73,7 +73,7 @@ function setup({ allow = true }: { allow?: boolean } = {}) {
     unpublish: jest.fn(async () => undefined),
   };
   const store = {
-    getLatestSchemas: jest.fn(),
+    getLatestSchemas: jest.fn(async (): Promise<any[]> => []),
     getLatestFactsByIds: jest.fn(),
   };
   const validator = { problemsOf: jest.fn(async (): Promise<any[]> => []) };
@@ -555,6 +555,35 @@ describe('registerCheckActions', () => {
     });
   });
 
+  it('create_check applies to the kinds its fact retrievers collect for', async () => {
+    const { invoke, registry, store } = setup();
+    store.getLatestSchemas.mockResolvedValue([
+      { id: 'a', entityFilter: [{ kind: ['Component', 'System'] }] },
+      { id: 'b', entityFilter: { kind: 'component' } },
+    ]);
+
+    await invoke('create_check', toolSave, user);
+
+    expect(registry.register).toHaveBeenCalledWith({
+      ...draftCheck,
+      filter: { kind: ['Component'] },
+      id: expect.any(String),
+    });
+  });
+
+  it('create_check refuses fact retrievers with no kind in common', async () => {
+    const { invoke, registry, store } = setup();
+    store.getLatestSchemas.mockResolvedValue([
+      { id: 'a', entityFilter: [{ kind: 'component' }] },
+      { id: 'b', entityFilter: [{ kind: 'ClusterComponentType' }] },
+    ]);
+
+    await expect(invoke('create_check', toolSave, user)).rejects.toThrow(
+      "don't collect facts for any of the same entity kinds",
+    );
+    expect(registry.register).not.toHaveBeenCalled();
+  });
+
   it.each([4, -1, 1.5])('refuses a tier of %s', async rank => {
     const { invoke, registry } = setup();
 
@@ -576,7 +605,7 @@ describe('registerCheckActions', () => {
 
       const { output } = await invoke('validate_check', input);
 
-      expect(output).toEqual({ valid: true, problems: [] });
+      expect(output).toEqual({ valid: true, problems: [], kinds: [] });
       expect(validator.problemsOf).toHaveBeenCalledWith(
         expect.objectContaining({
           factIds: toolCheck.factIds,
@@ -597,6 +626,41 @@ describe('registerCheckActions', () => {
           "The rule can't be evaluated: Unknown operator: equals (at /conditions/all/0/operator)",
           'No registered fact retriever provides a fact named repoVisibility.',
         ],
+        kinds: [],
+      });
+    });
+
+    it('returns the kinds the selected retrievers collect facts for', async () => {
+      const { invoke, store } = setup();
+      store.getLatestSchemas.mockResolvedValue([
+        { id: 'a', entityFilter: [{ kind: 'component' }] },
+        { id: 'b' },
+      ]);
+
+      const { output } = await invoke('validate_check', input);
+
+      expect(output).toEqual({
+        valid: true,
+        problems: [],
+        kinds: ['component'],
+      });
+    });
+
+    it('reports retrievers with no kind in common', async () => {
+      const { invoke, store } = setup();
+      store.getLatestSchemas.mockResolvedValue([
+        { id: 'a', entityFilter: [{ kind: 'component' }] },
+        { id: 'b', entityFilter: [{ kind: 'ClusterComponentType' }] },
+      ]);
+
+      const { output } = await invoke('validate_check', input);
+
+      expect(output).toEqual({
+        valid: false,
+        problems: [
+          expect.stringContaining('any of the same entity kinds'),
+        ],
+        kinds: [],
       });
     });
   });

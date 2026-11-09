@@ -4,8 +4,8 @@ import type {
   FactSchema,
 } from '@openchoreo/backstage-plugin-tech-insights-scorecards';
 import {
-  AskPortalAssistantButton,
   EditCheckWithAiButton,
+  NewCheckLauncher,
 } from './AskPortalAssistantButton';
 import type { ChatScope } from '../../api/PortalAssistantApi';
 
@@ -30,6 +30,8 @@ jest.mock('@openchoreo/backstage-plugin-tech-insights-scorecards', () => ({
     Object.entries(schema)
       .filter(([key]) => !['id', 'version', 'entityFilter'].includes(key))
       .map(([name, field]) => ({ name, field })),
+  kindsOfFilter: (filter?: { kind: string }) =>
+    filter ? [filter.kind] : 'all',
 }));
 
 jest.mock('../AssistantContext/AssistantDrawerContext', () => ({
@@ -72,38 +74,18 @@ beforeEach(() => {
   holder.openDrawer = jest.fn();
 });
 
-describe('AskPortalAssistantButton', () => {
+describe('EditCheckWithAiButton', () => {
   it('renders nothing when the assistant feature is disabled', () => {
     holder.enabled = false;
     const { container } = render(
-      <AskPortalAssistantButton factSchemas={factSchemas} />,
+      <EditCheckWithAiButton factSchemas={factSchemas} check={check} />,
     );
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('opens the shared check_authoring conversation for a new check', () => {
-    render(<AskPortalAssistantButton factSchemas={factSchemas} />);
-    fireEvent.click(
-      screen.getByRole('button', { name: /ask portal assistant/i }),
-    );
-
-    const call = firstCall();
-    expect(call.conversationKey).toBe('check_authoring');
-    expect(call.scopeOverrides.caseType).toBe('check_authoring');
-    expect(call.scopeOverrides.availableFactRetrievers?.[0].id).toBe(
-      'githubRepoMetadataFactRetriever',
-    );
-    expect(call.scopeOverrides.checkId).toBeUndefined();
-    expect(call.scopeOverrides.currentRule).toBeUndefined();
-  });
-
   it('forwards the edited check and uses one conversation per check', () => {
-    render(
-      <AskPortalAssistantButton factSchemas={factSchemas} check={check} />,
-    );
-    fireEvent.click(
-      screen.getByRole('button', { name: /ask portal assistant/i }),
-    );
+    render(<EditCheckWithAiButton factSchemas={factSchemas} check={check} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit with AI' }));
 
     const call = firstCall();
     expect(call.conversationKey).toBe('check_authoring:abc-123');
@@ -119,65 +101,6 @@ describe('AskPortalAssistantButton', () => {
       check.rule.conditions,
     );
   });
-});
-
-describe('EditCheckWithAiButton', () => {
-  const button = () =>
-    screen.getByRole('button', {
-      name: 'Edit check Repo must be public with AI',
-    });
-
-  it('renders nothing when the assistant feature is disabled', () => {
-    holder.enabled = false;
-    const { container } = render(
-      <EditCheckWithAiButton
-        factSchemas={factSchemas}
-        check={check}
-        disabled={false}
-      />,
-    );
-    expect(container).toBeEmptyDOMElement();
-  });
-
-  it("opens the check's own conversation with the check being edited", () => {
-    render(
-      <EditCheckWithAiButton
-        factSchemas={factSchemas}
-        check={check}
-        disabled={false}
-      />,
-    );
-    fireEvent.click(button());
-
-    const call = firstCall();
-    // The same conversation as "Ask Portal Assistant" on the edit page.
-    expect(call.conversationKey).toBe('check_authoring:abc-123');
-    expect(call.scopeOverrides).toMatchObject({
-      caseType: 'check_authoring',
-      checkId: 'abc-123',
-      checkName: 'Repo must be public',
-      checkSolution: 'Make the repository public',
-    });
-    expect(call.scopeOverrides.availableFactRetrievers?.[0].id).toBe(
-      'githubRepoMetadataFactRetriever',
-    );
-    expect(JSON.parse(call.scopeOverrides.currentRule!)).toEqual(
-      check.rule.conditions,
-    );
-  });
-
-  it('does nothing while disabled', () => {
-    render(
-      <EditCheckWithAiButton
-        factSchemas={factSchemas}
-        check={check}
-        disabled
-      />,
-    );
-    expect(button()).toBeDisabled();
-    fireEvent.click(button());
-    expect(holder.openDrawer).not.toHaveBeenCalled();
-  });
 
   it("passes the page's refresh on to the drawer", () => {
     const onChecksChanged = jest.fn();
@@ -185,11 +108,10 @@ describe('EditCheckWithAiButton', () => {
       <EditCheckWithAiButton
         factSchemas={factSchemas}
         check={check}
-        disabled={false}
         onChecksChanged={onChecksChanged}
       />,
     );
-    fireEvent.click(button());
+    fireEvent.click(screen.getByRole('button', { name: 'Edit with AI' }));
 
     expect(holder.openDrawer.mock.calls[0][0].onChecksChanged).toBe(
       onChecksChanged,
@@ -197,18 +119,56 @@ describe('EditCheckWithAiButton', () => {
   });
 });
 
-describe('AskPortalAssistantButton refresh', () => {
+describe('NewCheckLauncher', () => {
+  const renderLauncher = (
+    schemas: FactSchema[] = factSchemas,
+    onChecksChanged?: () => void,
+  ) => {
+    const children = jest.fn((_openAssistant?: () => void) => null);
+    render(
+      <NewCheckLauncher factSchemas={schemas} onChecksChanged={onChecksChanged}>
+        {children}
+      </NewCheckLauncher>,
+    );
+    return children.mock.calls[0][0];
+  };
+
+  it('offers nothing when the assistant feature is disabled', () => {
+    holder.enabled = false;
+    expect(renderLauncher()).toBeUndefined();
+  });
+
+  it('opens the shared check_authoring conversation for a new check', () => {
+    renderLauncher()!();
+
+    const call = firstCall();
+    expect(call.conversationKey).toBe('check_authoring');
+    expect(call.scopeOverrides.caseType).toBe('check_authoring');
+    expect(call.scopeOverrides.availableFactRetrievers?.[0].id).toBe(
+      'githubRepoMetadataFactRetriever',
+    );
+    expect(call.scopeOverrides.checkId).toBeUndefined();
+    expect(call.scopeOverrides.currentRule).toBeUndefined();
+  });
+
+  it('forwards the kinds each retriever collects facts for', () => {
+    renderLauncher([
+      {
+        ...factSchemas[0],
+        entityFilter: { kind: 'component' },
+      } as unknown as FactSchema,
+      { ...factSchemas[0], id: 'anyKindRetriever' },
+    ])!();
+
+    const [limited, anyKind] =
+      firstCall().scopeOverrides.availableFactRetrievers!;
+    expect(limited.kinds).toEqual(['component']);
+    expect(anyKind.kinds).toBeUndefined();
+  });
+
   it("passes the page's refresh on to the drawer", () => {
     const onChecksChanged = jest.fn();
-    render(
-      <AskPortalAssistantButton
-        factSchemas={factSchemas}
-        onChecksChanged={onChecksChanged}
-      />,
-    );
-    fireEvent.click(
-      screen.getByRole('button', { name: /ask portal assistant/i }),
-    );
+    renderLauncher(factSchemas, onChecksChanged)!();
 
     expect(holder.openDrawer.mock.calls[0][0].onChecksChanged).toBe(
       onChecksChanged,

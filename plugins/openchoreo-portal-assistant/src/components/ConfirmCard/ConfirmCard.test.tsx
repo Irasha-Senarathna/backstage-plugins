@@ -171,6 +171,12 @@ describe('ConfirmCard', () => {
     ).toBeInTheDocument();
   });
 
+  it('shows the kinds a new check applies to', () => {
+    render(<ConfirmCard card={{ ...newCheck, applies_to: ['component'] }} />);
+
+    expect(screen.getByText('Applies to: Component')).toBeInTheDocument();
+  });
+
   it('shows a new check with its description, retriever, category and tier', () => {
     render(<ConfirmCard card={newCheck} />);
 
@@ -274,6 +280,24 @@ describe('ConfirmCard', () => {
     for (const name of ['Save as draft', 'Save and publish', 'Cancel']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
+  });
+
+  it('shows number warnings above the buttons without blocking them', async () => {
+    const warning =
+      'The rule uses 1, but the suggested Name and suggested How to pass say 2.';
+    render(<ConfirmCard card={{ ...edit, warnings: [warning] }} />);
+
+    expect(
+      screen.getByRole('note', { name: 'Check before saving' }),
+    ).toHaveTextContent(warning);
+    await click('Save as draft');
+    expect(holder.confirmChange).toHaveBeenCalled();
+  });
+
+  it('shows no warning block when there are none', () => {
+    render(<ConfirmCard card={edit} />);
+
+    expect(screen.queryByRole('note')).toBeNull();
   });
 
   it('saves nothing on cancel', async () => {

@@ -54,6 +54,8 @@ export type FactRetrieverField = {
  */
 export type FactRetriever = {
   id: string;
+  /** Entity kinds it collects facts for; absent when not limited to any. */
+  kinds?: string[];
   facts: FactRetrieverField[];
 };
 
@@ -184,8 +186,8 @@ export type ChatScope = {
   /**
    * Fact retrievers registered on the tech-insights backend, forwarded so
    * the check_authoring agent can draft ``rule.conditions`` against facts
-   * that actually exist instead of inventing names. Set by the check
-   * editor's "Ask Portal Assistant" launcher from the same fact schemas
+   * that actually exist instead of inventing names. Set by the "Generate
+   * with AI" and "Edit with AI" launchers from the same fact schemas
    * response the form itself uses to populate the retriever picker.
    */
   availableFactRetrievers?: FactRetriever[];
@@ -238,6 +240,8 @@ export type ConfirmationRequired = {
   new_rule: string;
   valid: boolean;
   problems?: string[];
+  /** Numbers in the rule its texts don't match; shown, not blocking. */
+  warnings?: string[];
   /** Edits only. */
   check_id?: string | null;
   status?: CheckStatus | null;
@@ -248,6 +252,8 @@ export type ConfirmationRequired = {
   fact_ids?: string[];
   category?: string | null;
   tier?: string | null;
+  /** Entity kinds the check will apply to; empty when not limited to any. */
+  applies_to?: string[];
 };
 
 /** What the confirm endpoint saved. */

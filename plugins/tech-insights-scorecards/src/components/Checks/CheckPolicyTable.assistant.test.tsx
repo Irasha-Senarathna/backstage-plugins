@@ -1,4 +1,4 @@
-import { act, screen } from '@testing-library/react';
+import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   mockApis,
@@ -40,18 +40,10 @@ const dynamicChecksApi = {
   listFactSchemas: jest.fn(async () => []),
 };
 
-// Records what the table passes, so the tests don't depend on the assistant.
-const RowButton = jest.fn(
-  (props: { check: DynamicCheck; disabled: boolean }) => (
-    <button
-      type="button"
-      aria-label={`Edit check ${props.check.name} with AI`}
-      disabled={props.disabled}
-    />
-  ),
-);
-
-function renderTable(assistant?: CheckAuthoringAssistantApi) {
+function renderTable(
+  assistant?: CheckAuthoringAssistantApi,
+  onNewCheck?: () => void,
+) {
   const apis: any[] = [
     [dynamicChecksApiRef, dynamicChecksApi],
     [toastApiRef, { post: jest.fn() }],
@@ -60,14 +52,16 @@ function renderTable(assistant?: CheckAuthoringAssistantApi) {
   if (assistant) apis.push([checkAuthoringAssistantApiRef, assistant]);
   return renderInTestApp(
     <TestApiProvider apis={apis as any}>
-      <CheckPolicyTable />
+      <CheckPolicyTable onNewCheck={onNewCheck} />
     </TestApiProvider>,
   );
 }
 
-describe('CheckPolicyTable assistant row button', () => {
+describe('CheckPolicyTable create check action', () => {
+  const createCheck = () =>
+    screen.findByRole('button', { name: 'Create check' });
+
   beforeEach(() => {
-    RowButton.mockClear();
     useCheckPermissionsMock.mockReturnValue({
       loading: false,
       canRead: true,
@@ -75,17 +69,81 @@ describe('CheckPolicyTable assistant row button', () => {
     });
   });
 
-  it('shows the assistant row button between publish and edit', async () => {
-    await renderTable({ LaunchButton: () => null, RowButton });
+  it('opens the form directly without an assistant', async () => {
+    const onNewCheck = jest.fn();
+    await renderTable(undefined, onNewCheck);
 
-    const aiButton = await screen.findByRole('button', {
-      name: `Edit check ${check.name} with AI`,
-    });
-    expect(aiButton).toBeEnabled();
-    expect(RowButton).toHaveBeenCalledWith(
-      expect.objectContaining({ check, disabled: false }),
-      expect.anything(),
+    await userEvent.click(await createCheck());
+
+    expect(onNewCheck).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('opens the form directly when the assistant is turned off', async () => {
+    const onNewCheck = jest.fn();
+    await renderTable(
+      {
+        LaunchButton: () => null,
+        NewCheckLauncher: ({ children }) => <>{children(undefined)}</>,
+      },
+      onNewCheck,
     );
+
+    await userEvent.click(await createCheck());
+
+    expect(onNewCheck).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).not.toBeInTheDocument();
+  });
+
+  it('offers the form and the assistant when the assistant is on', async () => {
+    const onNewCheck = jest.fn();
+    const openAssistant = jest.fn();
+    await renderTable(
+      {
+        LaunchButton: () => null,
+        NewCheckLauncher: ({ children }) => <>{children(openAssistant)}</>,
+      },
+      onNewCheck,
+    );
+
+    await userEvent.click(await createCheck());
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Generate with AI' }),
+    );
+    expect(openAssistant).toHaveBeenCalledTimes(1);
+    expect(onNewCheck).not.toHaveBeenCalled();
+
+    await userEvent.click(await createCheck());
+    await userEvent.click(
+      screen.getByRole('menuitem', { name: 'Create manually' }),
+    );
+    expect(onNewCheck).toHaveBeenCalledTimes(1);
+  });
+
+  it('is disabled for a user who may not manage checks', async () => {
+    useCheckPermissionsMock.mockReturnValue({
+      loading: false,
+      canRead: true,
+      canManage: false,
+    });
+    await renderTable({
+      LaunchButton: () => null,
+      NewCheckLauncher: ({ children }) => <>{children(jest.fn())}</>,
+    });
+
+    expect(await createCheck()).toBeDisabled();
+  });
+});
+
+describe('CheckPolicyTable row actions', () => {
+  it('offers publish, edit and delete, with no separate AI action', async () => {
+    useCheckPermissionsMock.mockReturnValue({
+      loading: false,
+      canRead: true,
+      canManage: true,
+    });
+    await renderTable({ LaunchButton: () => null });
+    await screen.findByRole('button', { name: `Edit check ${check.name}` });
 
     const rowButtons = screen
       .getAllByRole('button')
@@ -93,66 +151,8 @@ describe('CheckPolicyTable assistant row button', () => {
       .filter(label => label?.includes(check.name));
     expect(rowButtons).toEqual([
       `Unpublish check ${check.name}`,
-      `Edit check ${check.name} with AI`,
       `Edit check ${check.name}`,
       `Delete check ${check.name}`,
     ]);
-
-    await userEvent.hover(aiButton.parentElement!);
-    expect(await screen.findByText('Edit with AI')).toBeInTheDocument();
-  });
-
-  it('disables it for a user who may not manage checks', async () => {
-    useCheckPermissionsMock.mockReturnValue({
-      loading: false,
-      canRead: true,
-      canManage: false,
-    });
-    await renderTable({ LaunchButton: () => null, RowButton });
-
-    expect(
-      await screen.findByRole('button', {
-        name: `Edit check ${check.name} with AI`,
-      }),
-    ).toBeDisabled();
-  });
-
-  it('reloads the checks after the assistant saves one', async () => {
-    await renderTable({ LaunchButton: () => null, RowButton });
-    await screen.findByRole('button', {
-      name: `Edit check ${check.name} with AI`,
-    });
-    const before = dynamicChecksApi.listChecks.mock.calls.length;
-
-    const { onChecksChanged } = RowButton.mock.calls[0][0] as unknown as {
-      onChecksChanged: () => Promise<void>;
-    };
-    await act(async () => {
-      await onChecksChanged();
-    });
-
-    expect(dynamicChecksApi.listChecks.mock.calls.length).toBe(before + 1);
-  });
-
-  it('renders nothing extra when the assistant has no row button', async () => {
-    await renderTable({ LaunchButton: () => null });
-
-    expect(
-      await screen.findByRole('button', { name: `Edit check ${check.name}` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /with AI/ }),
-    ).not.toBeInTheDocument();
-  });
-
-  it('renders nothing extra without an assistant', async () => {
-    await renderTable();
-
-    expect(
-      await screen.findByRole('button', { name: `Edit check ${check.name}` }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /with AI/ }),
-    ).not.toBeInTheDocument();
   });
 });

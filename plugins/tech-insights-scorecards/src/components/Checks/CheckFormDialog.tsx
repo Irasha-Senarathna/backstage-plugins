@@ -19,7 +19,7 @@ interface CheckFormDialogProps {
 
 /**
  * Modal wrapper around `CheckForm` for table-style callers (CheckPolicyTable)
- * that trigger create/edit via a "New check"/edit action rather than an
+ * that trigger create/edit via a "Create check"/edit action rather than an
  * inline side-panel. `CheckForm` keeps its own title/InfoCard chrome, so this
  * only adds a close button, not a second title.
  */

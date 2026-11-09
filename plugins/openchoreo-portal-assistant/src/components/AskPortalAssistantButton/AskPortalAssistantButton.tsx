@@ -1,9 +1,10 @@
+import type { ReactNode } from 'react';
 import Button from '@material-ui/core/Button';
-import IconButton from '@material-ui/core/IconButton';
 import SvgIcon, { type SvgIconProps } from '@material-ui/core/SvgIcon';
 import { useAssistantEnabled } from '@openchoreo/backstage-plugin-react';
 import {
   factFieldsOf,
+  kindsOfFilter,
   type DynamicCheck,
   type FactSchema,
 } from '@openchoreo/backstage-plugin-tech-insights-scorecards';
@@ -54,16 +55,18 @@ function useOpenCheckAuthoring() {
     check?: DynamicCheck,
     onChecksChanged?: () => void,
   ) => {
-    const availableFactRetrievers: FactRetriever[] = factSchemas.map(
-      schema => ({
+    const availableFactRetrievers: FactRetriever[] = factSchemas.map(schema => {
+      const kinds = kindsOfFilter(schema.entityFilter);
+      return {
         id: schema.id,
+        ...(kinds === 'all' ? {} : { kinds }),
         facts: factFieldsOf(schema).map(f => ({
           name: f.name,
           type: f.field.type,
           description: f.field.description,
         })),
-      }),
-    );
+      };
+    });
 
     const overrides: Partial<ChatScope> = {
       caseType: 'check_authoring',
@@ -88,17 +91,17 @@ function useOpenCheckAuthoring() {
 }
 
 /**
- * "Ask Portal Assistant", rendered next to "New check" on the scorecards
- * check list and on the check edit page, through the scorecards plugin's
- * `checkAuthoringAssistantApiRef` slot (see ../../alpha.tsx).
+ * "Edit with AI", rendered on the check edit page and dialog, through the
+ * scorecards plugin's `checkAuthoringAssistantApiRef` slot (see
+ * ../../alpha.tsx).
  */
-export const AskPortalAssistantButton = ({
+export const EditCheckWithAiButton = ({
   factSchemas,
   check,
   onChecksChanged,
 }: {
   factSchemas: FactSchema[];
-  check?: DynamicCheck;
+  check: DynamicCheck;
   onChecksChanged?: () => void;
 }) => {
   const enabled = useAssistantEnabled();
@@ -114,40 +117,35 @@ export const AskPortalAssistantButton = ({
       startIcon={<AiSparkleIcon fontSize="small" />}
       onClick={() => openCheckAuthoring(factSchemas, check, onChecksChanged)}
     >
-      Ask Portal Assistant
+      Edit with AI
     </Button>
   );
 };
 
 /**
- * The sparkle icon among a check's row actions: opens the assistant on that
- * check, in the same conversation as "Ask Portal Assistant" on its edit
- * page. The scorecards table supplies the tooltip and `disabled`.
+ * Backs "Generate with AI" in the scorecards "Create check" menu: hands the
+ * menu a function that opens the assistant on a new check, or undefined when
+ * the assistant is turned off so the menu can be skipped.
  */
-export const EditCheckWithAiButton = ({
+export const NewCheckLauncher = ({
   factSchemas,
-  check,
-  disabled,
   onChecksChanged,
+  children,
 }: {
   factSchemas: FactSchema[];
-  check: DynamicCheck;
-  disabled: boolean;
   onChecksChanged?: () => void;
+  children: (openAssistant?: () => void) => ReactNode;
 }) => {
   const enabled = useAssistantEnabled();
   const openCheckAuthoring = useOpenCheckAuthoring();
 
-  if (!enabled) return null;
-
   return (
-    <IconButton
-      size="small"
-      aria-label={`Edit check ${check.name} with AI`}
-      disabled={disabled}
-      onClick={() => openCheckAuthoring(factSchemas, check, onChecksChanged)}
-    >
-      <AiSparkleIcon fontSize="small" />
-    </IconButton>
+    <>
+      {children(
+        enabled
+          ? () => openCheckAuthoring(factSchemas, undefined, onChecksChanged)
+          : undefined,
+      )}
+    </>
   );
 };

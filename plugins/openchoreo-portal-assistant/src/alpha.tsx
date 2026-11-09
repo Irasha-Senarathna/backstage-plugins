@@ -21,8 +21,8 @@ import { FailedBuildSnackbar } from './components/FailedBuildSnackbar/FailedBuil
 import { InvestigateLogButton } from './components/InvestigateLogButton/InvestigateLogButton';
 import { InvestigateDependencyButton } from './components/InvestigateDependencyButton/InvestigateDependencyButton';
 import {
-  AskPortalAssistantButton,
   EditCheckWithAiButton,
+  NewCheckLauncher,
 } from './components/AskPortalAssistantButton/AskPortalAssistantButton';
 
 // Mounts the assistant drawer around the whole app so `useAssistantDrawer`
@@ -87,10 +87,9 @@ const investigateLogAction = LogRowActionBlueprint.make({
   },
 });
 
-// "Ask Portal Assistant" next to "New check" on the scorecards check list,
-// and "Edit with AI" among each check's row actions. Same composition as
-// above: the scorecards plugin only exposes the slot and owns no dependency
-// on the assistant.
+// "Generate with AI" in the scorecards "Create check" menu and "Edit with AI"
+// when editing a check. Same composition as above: the scorecards plugin only
+// exposes the slot and owns no dependency on the assistant.
 const checkAuthoringAssistant = ApiBlueprint.make({
   name: 'check-authoring-assistant',
   params: defineParams =>
@@ -98,8 +97,8 @@ const checkAuthoringAssistant = ApiBlueprint.make({
       api: checkAuthoringAssistantApiRef,
       deps: {},
       factory: () => ({
-        LaunchButton: AskPortalAssistantButton,
-        RowButton: EditCheckWithAiButton,
+        LaunchButton: EditCheckWithAiButton,
+        NewCheckLauncher,
       }),
     }),
 });

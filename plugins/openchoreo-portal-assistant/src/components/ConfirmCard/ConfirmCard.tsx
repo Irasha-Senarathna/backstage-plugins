@@ -172,6 +172,7 @@ export const ConfirmCard = ({
   const [copied, setCopied] = useState(false);
   const textChanges = card.text_changes ?? [];
   const problems = card.problems ?? [];
+  const warnings = card.warnings ?? [];
   const isNew = card.kind === 'create';
 
   const save = async (status: CheckStatus) => {
@@ -231,6 +232,14 @@ export const ConfirmCard = ({
               .filter(Boolean)
               .join(' · ')}
           </Typography>
+          {!!card.applies_to?.length && (
+            <Typography variant="body2">
+              Applies to:{' '}
+              {card.applies_to
+                .map(kind => kind.charAt(0).toUpperCase() + kind.slice(1))
+                .join(', ')}
+            </Typography>
+          )}
         </Box>
       )}
 
@@ -298,6 +307,20 @@ export const ConfirmCard = ({
               </Typography>
             }
           />
+        </Box>
+      )}
+
+      {warnings.length > 0 && (
+        <Box role="note" aria-label="Check before saving">
+          {warnings.map(warning => (
+            <Box key={warning} className={classes.line}>
+              <ReportProblemOutlinedIcon
+                fontSize="small"
+                className={classes.warn}
+              />
+              <Typography variant="body2">{warning}</Typography>
+            </Box>
+          ))}
         </Box>
       )}
 
