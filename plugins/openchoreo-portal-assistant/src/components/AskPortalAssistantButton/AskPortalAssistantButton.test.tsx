@@ -94,9 +94,10 @@ describe('EditCheckWithAiButton', () => {
       checkId: 'abc-123',
       checkName: 'Repo must be public',
       checkDescription: 'Fails if the repository is not public',
-      checkSolution: 'Make the repository public',
       selectedFactIds: ['githubRepoMetadataFactRetriever'],
     });
+    // The check's own How to pass stays out of the chat.
+    expect(call.scopeOverrides).not.toHaveProperty('checkSolution');
     expect(JSON.parse(call.scopeOverrides.currentRule!)).toEqual(
       check.rule.conditions,
     );

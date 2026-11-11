@@ -284,7 +284,7 @@ describe('ConfirmCard', () => {
 
   it('shows number warnings above the buttons without blocking them', async () => {
     const warning =
-      'The rule uses 1, but the suggested Name and suggested How to pass say 2.';
+      'The rule uses 1, but the suggested Name says 2.';
     render(<ConfirmCard card={{ ...edit, warnings: [warning] }} />);
 
     expect(

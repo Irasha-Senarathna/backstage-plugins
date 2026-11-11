@@ -201,13 +201,12 @@ export type ChatScope = {
   /**
    * Set when the launcher is opened from the edit dialog of an existing
    * check. The agent edits ``currentRule`` (the check's ``rule.conditions``
-   * as a JSON string) instead of drafting a new check, and uses the name,
-   * description and solution to suggest related text changes.
+   * as a JSON string) instead of drafting a new check, and uses the name
+   * and description to suggest related text changes.
    */
   checkId?: string;
   checkName?: string;
   checkDescription?: string;
-  checkSolution?: string;
   currentRule?: string;
 };
 
@@ -218,7 +217,7 @@ export type ChatRequest = {
 
 /** A suggested change to one text field of a check. */
 export type CheckTextChange = {
-  field: 'name' | 'description' | 'how_to_pass';
+  field: 'name' | 'description';
   label: string;
   old?: string | null;
   new: string;
@@ -298,7 +297,7 @@ export interface PortalAssistantApi {
   /**
    * Saves the check change on a confirm card, as the signed-in user, and
    * leaves the check in `status`. `applyTexts` also saves the card's
-   * suggested Name / Description / How to pass. Rejects with the reason
+   * suggested Name / Description. Rejects with the reason
    * when nothing was saved.
    */
   confirmChange(

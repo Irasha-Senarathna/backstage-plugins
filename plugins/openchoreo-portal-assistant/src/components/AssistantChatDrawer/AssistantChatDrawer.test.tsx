@@ -568,7 +568,6 @@ describe('AssistantChatDrawer check_authoring replies', () => {
         '**Suggested related changes:**',
         '- **Name:** `At least 1 approval` → `At least 2 approvals`',
         '2. Description: "Fails if fewer than 1 approving review is required" -> "Fails if fewer than 2 approving reviews are required"',
-        '- solution: `Require 2 approving reviews in branch protection`.',
       ].join('\n'),
     } as StreamEvent);
     await finishStream();
@@ -585,16 +584,12 @@ describe('AssistantChatDrawer check_authoring replies', () => {
     expect(await copy('Description')).toBe(
       'Fails if fewer than 2 approving reviews are required',
     );
-    // "solution" is shown under the form's label, and the stray "`." is dropped.
-    expect(await copy('How to pass')).toBe(
-      'Require 2 approving reviews in branch protection',
-    );
     // The suggestion line must not also be read as the form's own Name
     // field — "Name:" shows once, in the suggestions block.
     expect(screen.getAllByText(/^Name:$/)).toHaveLength(1);
   });
 
-  it('offers a new How to pass text when the check has none', async () => {
+  it('gives no copy button to a How to pass line', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -617,12 +612,9 @@ describe('AssistantChatDrawer check_authoring replies', () => {
     } as StreamEvent);
     await finishStream();
 
-    fireEvent.click(
-      screen.getByRole('button', { name: 'Copy suggested How to pass' }),
-    );
-    expect(navigator.clipboard.writeText).toHaveBeenCalledWith(
-      "Turn on 'Require a pull request before merging' in branch protection",
-    );
+    expect(
+      screen.queryByRole('button', { name: /Copy suggested/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('renders a "None" suggestion as plain text without a copy button', async () => {
@@ -643,7 +635,7 @@ describe('AssistantChatDrawer check_authoring replies', () => {
         '```',
         '',
         'Suggested related changes:',
-        '- None — the name, description and solution still match the new rule.',
+        '- None — the name and description still match the new rule.',
       ].join('\n'),
     } as StreamEvent);
     await finishStream();

@@ -78,13 +78,9 @@ type ParsedCheckSections = {
 
 type SuggestedChange = { field: string; from?: string; to: string };
 
-// The check form labels metadata.solution "How to pass"; accept the older
-// "Solution" wording from the model too, but always show the form's label.
 const FIELD_LABELS: Record<string, string> = {
   name: 'Name',
   description: 'Description',
-  'how to pass': 'How to pass',
-  solution: 'How to pass',
 };
 
 const SUGGESTIONS_HEADING_RE = /^\s*\**Suggested related changes:?\**:?\s*$/im;
@@ -92,7 +88,7 @@ const SUGGESTIONS_HEADING_RE = /^\s*\**Suggested related changes:?\**:?\s*$/im;
 // variations small models produce — "**Description:**", "1." or no bullet,
 // quotes instead of backticks, "->" for the arrow, or only the new text.
 const SUGGESTION_RE =
-  /^[ \t]*(?:[-*]|\d+[.)])?[ \t]*\**(Name|Description|How to pass|Solution)\**(?:[ \t]*\(new\))?\**[ \t]*:[ \t]*\**[ \t]*(.+?)[ \t]*$/gim;
+  /^[ \t]*(?:[-*]|\d+[.)])?[ \t]*\**(Name|Description)\**(?:[ \t]*\(new\))?\**[ \t]*:[ \t]*\**[ \t]*(.+?)[ \t]*$/gim;
 const SUGGESTION_ARROW_RE = /\s+(?:→|->)\s+/;
 
 /**

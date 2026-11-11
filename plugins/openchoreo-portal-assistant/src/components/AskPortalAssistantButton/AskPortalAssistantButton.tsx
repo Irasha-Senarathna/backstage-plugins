@@ -13,14 +13,10 @@ import { useAssistantDrawer } from '../AssistantContext/AssistantDrawerContext';
 
 /** Scope fields that tell the agent which existing check is being edited. */
 function editingScope(check: DynamicCheck): Partial<ChatScope> {
-  const solution = check.metadata?.solution;
   return {
     checkId: check.id,
     checkName: check.name,
     ...(check.description ? { checkDescription: check.description } : {}),
-    ...(typeof solution === 'string' && solution
-      ? { checkSolution: solution }
-      : {}),
     currentRule: JSON.stringify(check.rule.conditions),
     ...(check.factIds.length > 0 ? { selectedFactIds: check.factIds } : {}),
   };
