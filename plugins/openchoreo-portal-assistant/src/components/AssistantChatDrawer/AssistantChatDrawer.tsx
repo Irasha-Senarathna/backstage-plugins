@@ -141,7 +141,14 @@ function isBareConditions(value: unknown): boolean {
   );
 }
 
-function extractCheckSections(text: string): ParsedCheckSections | null {
+// The model sometimes bolds the field labels ("**Name:** …" or
+// "- **Name**: …"); read them as plain labels so the confirm card still
+// replaces them.
+const BOLD_LABEL_RE =
+  /^[ \t]*(?:[-*][ \t]+)?\*\*(Name|Description|Suggested Fact Retriever|Fact Retriever|Suggested Category|Suggested Maturity Tier):?\*\*:?/gm;
+
+function extractCheckSections(reply: string): ParsedCheckSections | null {
+  const text = reply.replace(BOLD_LABEL_RE, '$1:');
   // Accept a plain ``` fence too — small models sometimes drop the tag.
   const ruleMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(text);
   // Form fields come before the rule; anything after it (an edit reply's

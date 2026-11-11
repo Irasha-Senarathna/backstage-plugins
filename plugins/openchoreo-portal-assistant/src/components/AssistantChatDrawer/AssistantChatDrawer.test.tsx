@@ -810,4 +810,48 @@ describe('AssistantChatDrawer reply with a confirm card', () => {
     );
     expect(screen.getByText('Suggested related changes')).toBeInTheDocument();
   });
+
+  it('shows only the card when a new-check reply bolds its labels', async () => {
+    const boldReply = [
+      '**Name:** Repository must not be archived',
+      '**Description:** Fails if the repository is archived',
+      '**Suggested Fact Retriever:** githubRepositoryFactRetriever',
+      '**Suggested Category:** Ownership',
+      '**Suggested Maturity Tier:** Bronze',
+      '**Rule (json-rules-engine conditions)**',
+      '',
+      '```json',
+      JSON.stringify({ conditions: rule }, null, 2),
+      '```',
+    ].join('\n');
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    sendMessage('Fail if the repository is archived');
+    await fireStreamEvent({
+      type: 'confirmation_required',
+      token: 't',
+      kind: 'create',
+      check_name: 'Repository must not be archived',
+      new_rule: JSON.stringify(rule),
+      valid: true,
+      problems: [],
+      description: 'Fails if the repository is archived',
+      fact_ids: ['githubRepositoryFactRetriever'],
+      category: 'Ownership',
+      tier: 'Bronze',
+      applies_to: ['Component'],
+    } as StreamEvent);
+    await fireStreamEvent({ type: 'done', message: boldReply } as StreamEvent);
+    await finishStream();
+
+    expect(screen.queryByText(/Suggested Category/)).toBeNull();
+    expect(screen.queryByText(/json-rules-engine conditions/)).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Copy rule' })).toHaveLength(
+      1,
+    );
+  });
 });
