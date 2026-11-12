@@ -855,3 +855,88 @@ describe('AssistantChatDrawer reply with a confirm card', () => {
     );
   });
 });
+
+describe('AssistantChatDrawer answer buttons', () => {
+  // What the agent sends with a check edit question (src/agent/a2ui.py).
+  const buttons = {
+    type: 'a2ui',
+    messages: [
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: 'edit-question-1',
+          catalogId: 'openchoreo.dev:portal-assistant/v1',
+          components: [
+            { id: 'root', component: 'Row', children: ['yes', 'no'] },
+            {
+              id: 'yes',
+              component: 'Button',
+              child: 'yes_label',
+              variant: 'primary',
+              action: { event: { name: 'confirm_edit', userMessage: 'yes' } },
+            },
+            { id: 'yes_label', component: 'Text', text: 'Yes, change it' },
+            {
+              id: 'no',
+              component: 'Button',
+              child: 'no_label',
+              action: { event: { name: 'reject_edit', userMessage: 'no' } },
+            },
+            { id: 'no_label', component: 'Text', text: 'No' },
+          ],
+        },
+      },
+    ],
+  } as StreamEvent;
+
+  async function question() {
+    render(<AssistantChatDrawer {...baseProps} />);
+    sendMessage('make it 3');
+    await fireStreamEvent(buttons);
+    await fireStreamEvent({
+      type: 'done',
+      message: 'Shall I change it to that?',
+    } as StreamEvent);
+    await finishStream();
+  }
+
+  it('shows the buttons under the question', async () => {
+    await question();
+
+    expect(
+      await screen.findByRole('button', { name: 'Yes, change it' }),
+    ).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'No' })).toBeEnabled();
+  });
+
+  it('sends "yes" as the next message when Yes is clicked', async () => {
+    await question();
+
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Yes, change it' }),
+      );
+    });
+
+    expect(holder.streamChat).toHaveBeenCalledTimes(2);
+    expect(holder.lastRequest?.messages.at(-1)).toEqual({
+      role: 'user',
+      content: 'yes',
+    });
+  });
+
+  it('can not answer the same question twice', async () => {
+    await question();
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Yes, change it' }),
+      );
+    });
+
+    // A newer message follows the question, so its buttons are done.
+    expect(
+      screen.getByRole('button', { name: 'Yes, change it' }),
+    ).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'No' })).toBeDisabled();
+  });
+});

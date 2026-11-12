@@ -32,6 +32,7 @@ import {
   type StreamEvent,
 } from '../../api/PortalAssistantApi';
 import type { PinnedContext } from '../AssistantContext/AssistantDrawerContext';
+import { AgentUi } from '../AgentUi/AgentUi';
 import { ConfirmCard } from '../ConfirmCard/ConfirmCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
@@ -348,12 +349,16 @@ export const AssistantChatDrawer = ({
   //
   // ``confirmation`` is the check change the agent sent with this turn
   // (check_authoring only), rendered as a confirm card under the reply.
+  //
+  // ``ui`` is the A2UI messages the agent sent with this turn (today the
+  // answer buttons of a check edit question), rendered under the reply.
   type ChatItem = {
     kind: 'message';
     role: 'user' | 'assistant';
     content: string;
     fixPrompt?: string;
     confirmation?: ConfirmationRequired;
+    ui?: unknown[];
   };
 
   const [timeline, setTimeline] = useState<ChatItem[]>([]);
@@ -520,8 +525,9 @@ export const AssistantChatDrawer = ({
 
       const controller = new AbortController();
       abortRef.current = controller;
-      // Arrives before ``done``; attached to the reply it belongs to.
+      // Arrive before ``done``; attached to the reply they belong to.
       let confirmation: ConfirmationRequired | undefined;
+      let ui: unknown[] | undefined;
 
       try {
         await api.streamChat(
@@ -541,6 +547,9 @@ export const AssistantChatDrawer = ({
               case 'confirmation_required':
                 confirmation = event;
                 break;
+              case 'a2ui':
+                ui = event.messages;
+                break;
               case 'done':
                 if (typeof event.message === 'string' && event.message !== '') {
                   setTimeline(prev => [
@@ -555,6 +564,7 @@ export const AssistantChatDrawer = ({
                       // cause; absent for everything else.
                       fixPrompt: event.fix_prompt || undefined,
                       confirmation,
+                      ui,
                     },
                   ]);
                 }
@@ -1071,6 +1081,15 @@ export const AssistantChatDrawer = ({
                   </Box>
                 );
               })()}
+              {item.ui && (
+                <AgentUi
+                  messages={item.ui}
+                  // Only the latest reply can be answered, and not while
+                  // the next one is loading.
+                  disabled={isSending || i !== timeline.length - 1}
+                  onAction={text => sendMessage(text)}
+                />
+              )}
               {item.confirmation && (
                 <ConfirmCard
                   card={item.confirmation}

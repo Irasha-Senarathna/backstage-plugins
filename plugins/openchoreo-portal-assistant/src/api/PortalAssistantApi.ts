@@ -255,6 +255,17 @@ export type ConfirmationRequired = {
   applies_to?: string[];
 };
 
+/**
+ * UI for a reply, sent before `done`: A2UI v1.0 messages (`createSurface` …)
+ * built by the agent's code. The drawer renders them under the reply; a
+ * button's `userMessage` is sent as the user's next message. Today: the
+ * answer buttons of a check edit's confirmation question.
+ */
+export type A2uiEvent = {
+  type: 'a2ui';
+  messages: unknown[];
+};
+
 /** What the confirm endpoint saved. */
 export type ConfirmResult = {
   check_id: string;
@@ -286,6 +297,7 @@ export type StreamEvent =
       fix_prompt?: string;
     }
   | ConfirmationRequired
+  | A2uiEvent
   | { type: 'error'; message: string };
 
 export interface PortalAssistantApi {
