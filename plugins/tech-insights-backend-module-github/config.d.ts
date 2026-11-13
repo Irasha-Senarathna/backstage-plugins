@@ -31,9 +31,8 @@ export interface Config {
          */
         schemaVersion?: number;
         /**
-         * Each scanner adds seven facts, on top of the shared `scanner` fact.
-         * The portal assistant accepts 100 facts per retriever, so list at
-         * most 14 scanners.
+         * The scanners to collect. Each adds seven facts named after its
+         * `id`, on top of the shared `scanner` fact.
          */
         tools?: Array<{
           /**

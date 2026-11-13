@@ -46,7 +46,7 @@ export function createGithubCodeScanningFactRetriever({
     id: GITHUB_CODE_SCANNING_FACT_RETRIEVER_ID,
     // The first number is for changes to the facts here; the second is for
     // changes to the configured scanners. tech-insights uses the highest.
-    version: `2.${schemaVersion}.0`,
+    version: `1.${schemaVersion}.0`,
     title: 'GitHub Code Scanning',
     description:
       'Which configured scanners ran on the default branch, and the open alerts of each by severity, read from GitHub Code Scanning.',

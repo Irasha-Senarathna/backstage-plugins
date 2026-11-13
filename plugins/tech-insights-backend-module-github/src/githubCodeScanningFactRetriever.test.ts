@@ -316,7 +316,7 @@ describe('createGithubCodeScanningFactRetriever', () => {
     });
 
     it('takes its schema version from the configured version', () => {
-      expect(retriever({ schemaVersion: 3 }).version).toBe('2.3.0');
+      expect(retriever({ schemaVersion: 3 }).version).toBe('1.3.0');
     });
 
     it('supports another scanner through configuration alone', async () => {

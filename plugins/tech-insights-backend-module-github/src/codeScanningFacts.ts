@@ -11,6 +11,21 @@ export interface CodeScanningAlert {
 const PAGE_SIZE = 100;
 
 /**
+ * Any status but 200 or 404. 403 is code scanning disabled or a token without
+ * Code scanning alerts: read — the facts can't be determined, so the entity is
+ * skipped rather than reported as never scanned or clean.
+ */
+function unexpectedStatus(
+  request: string,
+  repository: GithubRepository,
+  status: number,
+): Error {
+  return new Error(
+    `GET ${request} of ${repository.owner}/${repository.name} returned HTTP ${status}`,
+  );
+}
+
+/**
  * Whether one tool has uploaded an analysis for a branch.
  *
  * This is what separates a tool that never ran from one that ran and found
@@ -36,11 +51,10 @@ export async function hasCodeScanningAnalysis(
     return false;
   }
   if (status !== 200) {
-    // 403 is code scanning disabled or a token without Code scanning
-    // alerts: read — the facts can't be determined, so the entity is
-    // skipped rather than reported as never scanned.
-    throw new Error(
-      `GET ${toolName} code scanning analyses of ${repository.owner}/${repository.name} returned HTTP ${status}`,
+    throw unexpectedStatus(
+      `${toolName} code scanning analyses`,
+      repository,
+      status,
     );
   }
   return (body as unknown[]).length > 0;
@@ -60,7 +74,6 @@ export async function listOpenCodeScanningAlerts(
   repository: GithubRepository,
   toolName: string,
 ): Promise<CodeScanningAlert[] | undefined> {
-  const slug = `${repository.owner}/${repository.name}`;
   const alerts: CodeScanningAlert[] = [];
   for (let page = 1; ; page++) {
     const { status, body } = await api.getRepo(
@@ -73,15 +86,15 @@ export async function listOpenCodeScanningAlerts(
       return undefined;
     }
     if (status !== 200) {
-      // 403 is code scanning disabled or a token without Code scanning
-      // alerts: read — the facts can't be determined, so the entity is
-      // skipped rather than reported clean.
-      throw new Error(
-        `GET ${toolName} code scanning alerts of ${slug} returned HTTP ${status}`,
+      throw unexpectedStatus(
+        `${toolName} code scanning alerts`,
+        repository,
+        status,
       );
     }
-    alerts.push(...(body as CodeScanningAlert[]));
-    if ((body as CodeScanningAlert[]).length < PAGE_SIZE) {
+    const pageAlerts = body as CodeScanningAlert[];
+    alerts.push(...pageAlerts);
+    if (pageAlerts.length < PAGE_SIZE) {
       return alerts;
     }
   }
@@ -147,9 +160,9 @@ export function codeScanningSchema(
     type: FactSchemaField['type'],
     description: string,
   ): [string, FactSchemaField] => [`${id}${name}`, { type, description }];
-  const severityCount = (severity: string) =>
+  const severityCount = (name: string, severity: string) =>
     fact(
-      `Open${severity.charAt(0).toUpperCase()}${severity.slice(1)}AlertCount`,
+      name,
       'integer',
       `Open ${label} alerts with security severity ${severity}`,
     );
@@ -159,10 +172,10 @@ export function codeScanningSchema(
       'boolean',
       `Whether ${label} has uploaded an analysis for the repository's default branch. When false (it never ran, or the component names no GitHub repository), every other fact is null`,
     ),
-    severityCount('critical'),
-    severityCount('high'),
-    severityCount('medium'),
-    severityCount('low'),
+    severityCount('OpenCriticalAlertCount', 'critical'),
+    severityCount('OpenHighAlertCount', 'high'),
+    severityCount('OpenMediumAlertCount', 'medium'),
+    severityCount('OpenLowAlertCount', 'low'),
     fact(
       'OpenAlertCount',
       'integer',

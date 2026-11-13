@@ -90,20 +90,7 @@ describe('listOpenCodeScanningAlerts', () => {
     );
   });
 
-  it('reads every page', async () => {
-    const { api, getRepo } = apiReturning(
-      { status: 200, body: Array(100).fill(alert('high')) },
-      { status: 200, body: [alert('critical')] },
-    );
-    const alerts = await listOpenCodeScanningAlerts(api, repository, 'CodeQL');
-    expect(alerts).toHaveLength(101);
-    expect(getRepo).toHaveBeenLastCalledWith(
-      repository,
-      expect.stringContaining('page=2'),
-    );
-  });
-
-  it('reads past 100 alerts across several pages', async () => {
+  it('reads every page until a short one', async () => {
     const { api, getRepo } = apiReturning(
       { status: 200, body: Array(100).fill(alert('high')) },
       { status: 200, body: Array(100).fill(alert('low')) },
@@ -112,6 +99,10 @@ describe('listOpenCodeScanningAlerts', () => {
     const alerts = await listOpenCodeScanningAlerts(api, repository, 'Trivy');
     expect(alerts).toHaveLength(250);
     expect(getRepo).toHaveBeenCalledTimes(3);
+    expect(getRepo).toHaveBeenLastCalledWith(
+      repository,
+      expect.stringContaining('per_page=100&page=3'),
+    );
     expect(codeScanningFacts('trivy', alerts)).toMatchObject({
       trivyOpenHighAlertCount: 100,
       trivyOpenLowAlertCount: 100,
@@ -200,17 +191,16 @@ describe('codeScanningSchema', () => {
     );
   });
 
-  it('keeps the fact names from before scanners were configurable', () => {
-    expect(Object.keys(schema)).toEqual(
-      expect.arrayContaining([
-        'trivyScanEnabled',
-        'trivyOpenCriticalAlertCount',
-        'trivyOpenHighAlertCount',
-        'trivyOpenMediumAlertCount',
-        'trivyOpenLowAlertCount',
-        'trivyHasOpenCriticalAlerts',
-      ]),
-    );
+  it('names each fact after the scanner id', () => {
+    expect(Object.keys(schema).sort()).toEqual([
+      'trivyHasOpenCriticalAlerts',
+      'trivyOpenAlertCount',
+      'trivyOpenCriticalAlertCount',
+      'trivyOpenHighAlertCount',
+      'trivyOpenLowAlertCount',
+      'trivyOpenMediumAlertCount',
+      'trivyScanEnabled',
+    ]);
   });
 
   it('describes each fact with the scanner label', () => {
@@ -220,7 +210,7 @@ describe('codeScanningSchema', () => {
     });
   });
 
-  it('fits the descriptions within what the portal assistant accepts', () => {
+  it('keeps each description within 512 characters', () => {
     Object.values(schema).forEach(field =>
       expect(field.description.length).toBeLessThanOrEqual(512),
     );
@@ -240,7 +230,7 @@ describe('scannerSchema', () => {
     expect(description).toContain('use contains or doesNotContain');
   });
 
-  it('fits the description within what the portal assistant accepts', () => {
+  it('keeps the description within 512 characters', () => {
     expect(scannerSchema(tools).description.length).toBeLessThanOrEqual(512);
   });
 });

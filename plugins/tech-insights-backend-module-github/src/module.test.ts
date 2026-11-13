@@ -32,7 +32,7 @@ describe('techInsightsModuleGithub', () => {
       schemaVersion: 2,
       tools: [{ id: 'semgrep', toolName: 'Semgrep OSS', label: 'Semgrep' }],
     });
-    expect(retriever.version).toBe('2.2.0');
+    expect(retriever.version).toBe('1.2.0');
     expect(Object.keys(retriever.schema)).toContain('semgrepOpenAlertCount');
     expect(Object.keys(retriever.schema)).not.toContain('codeqlOpenAlertCount');
   });

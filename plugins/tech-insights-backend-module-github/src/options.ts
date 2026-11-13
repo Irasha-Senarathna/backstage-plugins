@@ -12,6 +12,17 @@ export interface GithubFactsOptions {
   branchAnnotations: string[];
 }
 
+export function readGithubFactsOptions(config: Config): GithubFactsOptions {
+  const github = config.getOptionalConfig('techInsights.github');
+  return {
+    repoAnnotations:
+      github?.getOptionalStringArray('repoAnnotations') ??
+      DEFAULT_REPO_ANNOTATIONS,
+    branchAnnotations:
+      github?.getOptionalStringArray('branchAnnotations') ?? [],
+  };
+}
+
 /** A scanner whose SARIF results are uploaded to GitHub Code Scanning. */
 export interface CodeScanningTool {
   /** Prefix of the scanner's fact names, and its value in the `scanner` fact. */
@@ -86,15 +97,4 @@ export function readCodeScanningOptions(config: Config): CodeScanningOptions {
     toolNames.add(key);
   }
   return { schemaVersion, tools };
-}
-
-export function readGithubFactsOptions(config: Config): GithubFactsOptions {
-  const github = config.getOptionalConfig('techInsights.github');
-  return {
-    repoAnnotations:
-      github?.getOptionalStringArray('repoAnnotations') ??
-      DEFAULT_REPO_ANNOTATIONS,
-    branchAnnotations:
-      github?.getOptionalStringArray('branchAnnotations') ?? [],
-  };
 }
