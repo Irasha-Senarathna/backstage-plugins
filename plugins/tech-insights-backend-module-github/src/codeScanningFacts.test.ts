@@ -131,18 +131,21 @@ describe('listOpenCodeScanningAlerts', () => {
     ).rejects.toThrow('HTTP 500');
   });
 
-  it('returns undefined when the repository has no analyses (404)', async () => {
-    const { api } = apiReturning({ status: 404 });
-    await expect(
-      listOpenCodeScanningAlerts(api, repository, 'CodeQL'),
-    ).resolves.toBeUndefined();
-  });
+  it.each([403, 404])(
+    'throws on HTTP %s so the entity is skipped, not reported clean',
+    async status => {
+      const { api } = apiReturning({ status });
+      await expect(
+        listOpenCodeScanningAlerts(api, repository, 'CodeQL'),
+      ).rejects.toThrow(`HTTP ${status}`);
+    },
+  );
 
-  it('throws on other errors so the entity is skipped, not reported clean', async () => {
-    const { api } = apiReturning({ status: 403 });
+  it('throws when a page is not a list', async () => {
+    const { api } = apiReturning({ status: 200, body: { message: 'x' } });
     await expect(
       listOpenCodeScanningAlerts(api, repository, 'CodeQL'),
-    ).rejects.toThrow('HTTP 403');
+    ).rejects.toThrow('returned no list');
   });
 });
 
@@ -178,6 +181,12 @@ describe('hasCodeScanningAnalysis', () => {
 
   it.each([403, 500])('throws on HTTP %s', async status => {
     await expect(ran({ status })).rejects.toThrow(`HTTP ${status}`);
+  });
+
+  it('throws when the answer is not a list, rather than reporting never ran', async () => {
+    await expect(ran({ status: 200, body: {} })).rejects.toThrow(
+      'returned no list',
+    );
   });
 });
 

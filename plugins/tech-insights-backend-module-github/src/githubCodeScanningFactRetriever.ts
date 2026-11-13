@@ -70,7 +70,12 @@ export function createGithubCodeScanningFactRetriever({
               `GET repository ${repository.owner}/${repository.name} returned HTTP ${repo.status}`,
             );
           }
-          const branch = String(repo.body.default_branch);
+          const branch = repo.body?.default_branch;
+          if (typeof branch !== 'string' || branch === '') {
+            throw new Error(
+              `GET repository ${repository.owner}/${repository.name} returned no default branch`,
+            );
+          }
 
           const scanner: string[] = [];
           const facts: Record<string, boolean | number | null> = {};

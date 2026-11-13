@@ -1,5 +1,5 @@
 import type { FactRetriever } from '@backstage-community/plugin-tech-insights-node';
-import type { GithubApi } from './githubApi';
+import type { GithubApi, GithubApiResponse } from './githubApi';
 import type { CodeScanningTool } from './options';
 import type { GithubRepository } from './repository';
 
@@ -11,18 +11,26 @@ export interface CodeScanningAlert {
 const PAGE_SIZE = 100;
 
 /**
- * Any status but 200 or 404. 403 is code scanning disabled or a token without
- * Code scanning alerts: read — the facts can't be determined, so the entity is
- * skipped rather than reported as never scanned or clean.
+ * A response the facts can't be read from. 403 is code scanning disabled or a
+ * token without Code scanning alerts: read — the facts can't be determined, so
+ * the entity is skipped rather than reported as never scanned or clean.
  */
-function unexpectedStatus(
+function unreadable(
   request: string,
   repository: GithubRepository,
-  status: number,
-): Error {
-  return new Error(
-    `GET ${request} of ${repository.owner}/${repository.name} returned HTTP ${status}`,
-  );
+  { status, body }: GithubApiResponse,
+): Error | undefined {
+  if (status !== 200) {
+    return new Error(
+      `GET ${request} of ${repository.owner}/${repository.name} returned HTTP ${status}`,
+    );
+  }
+  if (!Array.isArray(body)) {
+    return new Error(
+      `GET ${request} of ${repository.owner}/${repository.name} returned no list`,
+    );
+  }
+  return undefined;
 }
 
 /**
@@ -41,29 +49,31 @@ export async function hasCodeScanningAnalysis(
   toolName: string,
   branch: string,
 ): Promise<boolean> {
-  const { status, body } = await api.getRepo(
+  const response = await api.getRepo(
     repository,
     `/code-scanning/analyses?tool_name=${encodeURIComponent(
       toolName,
     )}&ref=${encodeURIComponent(`refs/heads/${branch}`)}&per_page=1`,
   );
-  if (status === 404) {
+  if (response.status === 404) {
     return false;
   }
-  if (status !== 200) {
-    throw unexpectedStatus(
-      `${toolName} code scanning analyses`,
-      repository,
-      status,
-    );
+  const error = unreadable(
+    `${toolName} code scanning analyses`,
+    repository,
+    response,
+  );
+  if (error) {
+    throw error;
   }
-  return (body as unknown[]).length > 0;
+  return response.body.length > 0;
 }
 
 /**
- * Open GitHub Code Scanning alerts reported by one tool, or `undefined` when
- * the repository has no analyses at all (HTTP 404). An empty list doesn't mean
- * the tool ran, so check `hasCodeScanningAnalysis` first.
+ * Open GitHub Code Scanning alerts reported by one tool. Read them only once
+ * `hasCodeScanningAnalysis` is true: an empty list doesn't mean the tool ran,
+ * and a 404 (the repository has no analyses at all) contradicts that check,
+ * so it's an error like any other.
  *
  * `toolName` is matched against the SARIF `tool.driver.name` of each upload,
  * and the listing has no `category` filter, so alerts from every upload of
@@ -73,26 +83,24 @@ export async function listOpenCodeScanningAlerts(
   api: GithubApi,
   repository: GithubRepository,
   toolName: string,
-): Promise<CodeScanningAlert[] | undefined> {
+): Promise<CodeScanningAlert[]> {
   const alerts: CodeScanningAlert[] = [];
   for (let page = 1; ; page++) {
-    const { status, body } = await api.getRepo(
+    const response = await api.getRepo(
       repository,
       `/code-scanning/alerts?tool_name=${encodeURIComponent(
         toolName,
       )}&state=open&per_page=${PAGE_SIZE}&page=${page}`,
     );
-    if (status === 404) {
-      return undefined;
+    const error = unreadable(
+      `${toolName} code scanning alerts`,
+      repository,
+      response,
+    );
+    if (error) {
+      throw error;
     }
-    if (status !== 200) {
-      throw unexpectedStatus(
-        `${toolName} code scanning alerts`,
-        repository,
-        status,
-      );
-    }
-    const pageAlerts = body as CodeScanningAlert[];
+    const pageAlerts: CodeScanningAlert[] = response.body;
     alerts.push(...pageAlerts);
     if (pageAlerts.length < PAGE_SIZE) {
       return alerts;

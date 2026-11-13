@@ -276,6 +276,33 @@ describe('createGithubCodeScanningFactRetriever', () => {
       },
     );
 
+    it('skips the entity when alerts answer 404 after an analysis was found', async () => {
+      githubWithUploads({ CodeQL: [], Trivy: [] });
+      const answer = mockGetRepo.getMockImplementation()!;
+      mockGetRepo.mockImplementation(async (repository, path = '') =>
+        path.startsWith('/code-scanning/alerts?tool_name=Trivy')
+          ? { status: 404 }
+          : answer(repository, path),
+      );
+      const ctx = context();
+      await expect(run({}, ctx)).resolves.toEqual([]);
+      expect(ctx.logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          'Trivy code scanning alerts of org/a returned HTTP 404',
+        ),
+      );
+    });
+
+    it('skips the entity when the repository has no default branch', async () => {
+      mockGetRepo.mockResolvedValue({ status: 200, body: {} });
+      const ctx = context();
+      await expect(run({}, ctx)).resolves.toEqual([]);
+      expect(ctx.logger.warn).toHaveBeenCalledWith(
+        expect.stringContaining('returned no default branch'),
+      );
+      expect(mockGetRepo).toHaveBeenCalledTimes(1);
+    });
+
     it('keeps the entity skipped if the second scanner fails after the first worked', async () => {
       githubWithUploads({ CodeQL: alerts('high', 1), Trivy: [] });
       const answer = mockGetRepo.getMockImplementation()!;
