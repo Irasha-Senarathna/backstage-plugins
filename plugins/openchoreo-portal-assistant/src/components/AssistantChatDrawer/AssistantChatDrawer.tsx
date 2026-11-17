@@ -30,6 +30,7 @@ import {
   type ChatScope,
   type ConfirmationRequired,
   type ConfirmResult,
+  type DryRunResult,
   type StreamEvent,
 } from '../../api/PortalAssistantApi';
 import type { PinnedContext } from '../AssistantContext/AssistantDrawerContext';
@@ -40,6 +41,7 @@ import {
   ConfirmCardTestPicker,
   type SavedCheck,
 } from '../ConfirmCard/ConfirmCard';
+import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
 import { checkAuthoringWelcome } from './checkAuthoringWelcome';
@@ -418,6 +420,14 @@ export const AssistantChatDrawer = ({
   const [input, setInput] = useState('');
   const [streaming, setStreaming] = useState<string>('');
   const [toolStatus, setToolStatus] = useState<string | null>(null);
+  // What the turn in flight has done so far, for the live progress card of
+  // a check authoring turn: each step the agent reported (newest last) and
+  // a dry-run's result. Null when no turn is waiting.
+  const [progress, setProgress] = useState<{
+    steps: string[];
+    result?: DryRunResult;
+    startedAt: number;
+  } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
   // Toast for the "Copy as prompt" action on build_failure assistant
@@ -465,7 +475,7 @@ export const AssistantChatDrawer = ({
   useEffect(() => {
     const el = bodyRef.current;
     if (el) el.scrollTop = el.scrollHeight;
-  }, [timeline, streaming, toolStatus, error]);
+  }, [timeline, streaming, toolStatus, progress, error]);
 
   const handleStop = useCallback(() => {
     abortRef.current?.abort();
@@ -477,6 +487,7 @@ export const AssistantChatDrawer = ({
     setSavedCheck(undefined);
     setStreaming('');
     setToolStatus(null);
+    setProgress(null);
     setError(null);
     // expandedPrompts is keyed by timeline index, so it must be wiped
     // whenever the timeline is — otherwise indices from the previous
@@ -580,6 +591,7 @@ export const AssistantChatDrawer = ({
       setIsSending(true);
       setStreaming('');
       setToolStatus(null);
+      setProgress({ steps: [], startedAt: Date.now() });
       setError(null);
 
       const controller = new AbortController();
@@ -600,8 +612,18 @@ export const AssistantChatDrawer = ({
                 setStreaming(prev => prev + event.content);
                 setToolStatus(null);
                 break;
-              case 'tool_call':
-                setToolStatus(event.activeForm ?? `Running ${event.tool}…`);
+              case 'tool_call': {
+                const step = event.activeForm ?? `Running ${event.tool}…`;
+                setToolStatus(step);
+                setProgress(prev =>
+                  prev && prev.steps[prev.steps.length - 1] !== step
+                    ? { ...prev, steps: [...prev.steps, step] }
+                    : prev,
+                );
+                break;
+              }
+              case 'dry_run_result':
+                setProgress(prev => prev && { ...prev, result: event });
                 break;
               case 'confirmation_required':
                 confirmation = event;
@@ -629,11 +651,13 @@ export const AssistantChatDrawer = ({
                 }
                 setStreaming('');
                 setToolStatus(null);
+                setProgress(null);
                 break;
               case 'error':
                 setError(event.message);
                 setStreaming('');
                 setToolStatus(null);
+                setProgress(null);
                 break;
               default:
                 break;
@@ -766,6 +790,7 @@ export const AssistantChatDrawer = ({
     setSavedCheck(undefined);
     setStreaming('');
     setToolStatus(null);
+    setProgress(null);
     setError(null);
     // Wipe the index-keyed expander state alongside the timeline — see
     // handleClear for the rationale.
@@ -1376,17 +1401,39 @@ export const AssistantChatDrawer = ({
           </Box>
         )}
 
+        {/* A check authoring reply is held back until it is checked, so
+            the live progress card shows what the agent is doing instead
+            of the Thinking line. It sits in a reply's box, where the
+            reply's card will be. */}
+        {isSending &&
+          !error &&
+          progress &&
+          scope.caseType === 'check_authoring' && (
+            <Box
+              className={`${classes.message} ${classes.assistant} ${classes.liveProgress}`}
+            >
+              <LiveProgressCard
+                steps={progress.steps}
+                result={progress.result}
+                startedAt={progress.startedAt}
+              />
+            </Box>
+          )}
+
         {/* "Thinking ." → "Thinking .." → "Thinking ..." sequential
             growing dots. Shown while ``isSending`` is true and no
             streamed content / error has landed. Label tracks the most
             recent tool_call's activeForm; falls back to "Thinking". */}
-        {isSending && !streaming && !error && (
-          <Box className={classes.workingIndicator}>
-            <span className={classes.workingDotsLabel}>
-              {toolStatus ?? 'Thinking'}
-            </span>
-          </Box>
-        )}
+        {isSending &&
+          !streaming &&
+          !error &&
+          scope.caseType !== 'check_authoring' && (
+            <Box className={classes.workingIndicator}>
+              <span className={classes.workingDotsLabel}>
+                {toolStatus ?? 'Thinking'}
+              </span>
+            </Box>
+          )}
         {error && <Box className={classes.errorMsg}>{error}</Box>}
       </div>
 

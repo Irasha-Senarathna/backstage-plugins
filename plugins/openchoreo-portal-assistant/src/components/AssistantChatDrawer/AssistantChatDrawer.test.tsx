@@ -1457,3 +1457,76 @@ describe('AssistantChatDrawer save card', () => {
     expect(onChecksChanged).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('AssistantChatDrawer live progress', () => {
+  const progressCard = () =>
+    screen.queryByRole('status', { name: 'Working on your check' });
+
+  it('shows each step of a check authoring turn instead of the Thinking line', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    sendMessage('repos must be private');
+    for (const [tool, activeForm] of [
+      ['validate_check', 'Checking the rule'],
+      ['validate_check', 'Checking the rule'],
+      ['write_reply', 'Writing the reply'],
+    ]) {
+      await fireStreamEvent({ type: 'tool_call', tool, activeForm });
+    }
+
+    const [checked, writing] = within(progressCard()!).getAllByRole('listitem');
+    expect(within(checked).getByText('Checking the rule')).toBeInTheDocument();
+    expect(within(writing).getByText('Writing the reply')).toBeInTheDocument();
+    expect(within(progressCard()!).getAllByRole('listitem')).toHaveLength(2);
+    expect(screen.queryByText('Thinking')).toBeNull();
+  });
+
+  it('shows a dry-run result as soon as it comes back', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    sendMessage('test it on order-api');
+    await fireStreamEvent({
+      type: 'dry_run_result',
+      status: 'failed',
+      title: 'order-api',
+      summary: "order-api doesn't meet this rule.",
+      sections: [],
+    });
+
+    expect(
+      within(progressCard()!).getByText('Test on order-api'),
+    ).toBeInTheDocument();
+  });
+
+  it('takes the card away when the reply arrives', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    sendMessage('repos must be private');
+    expect(progressCard()).toBeInTheDocument();
+
+    await fireStreamEvent({ type: 'done', message: 'Here is the check.' });
+    await finishStream();
+
+    expect(progressCard()).toBeNull();
+  });
+
+  it('keeps the Thinking line for other chats', async () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+    sendMessage('why did the build fail?');
+
+    expect(screen.getByText('Thinking')).toBeInTheDocument();
+    expect(progressCard()).toBeNull();
+  });
+});

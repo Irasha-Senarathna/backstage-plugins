@@ -67,6 +67,9 @@ export const useStyles = makeStyles(theme => ({
     alignSelf: 'flex-start',
     backgroundColor: theme.palette.background.default,
   },
+  // The live progress card's reply box: as wide as a reply with a card,
+  // so the box doesn't change width when the reply takes its place.
+  liveProgress: { width: '90%' },
   toolStatus: {
     alignSelf: 'flex-start',
     fontSize: 12,
