@@ -28,13 +28,15 @@ const useStyles = makeStyles(theme => ({
   },
 }));
 
-/** Whole seconds since `startedAt`, ticking once a second. */
-const useSeconds = (startedAt: number) => {
+/** Whole seconds since `startedAt`, ticking once a second until `stopped`. */
+const useSeconds = (startedAt: number, stopped: boolean) => {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
+    setNow(Date.now());
+    if (stopped) return undefined;
     const timer = setInterval(() => setNow(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [stopped]);
   return Math.max(0, Math.round((now - startedAt) / 1000));
 };
 
@@ -43,36 +45,46 @@ const useSeconds = (startedAt: number) => {
  * step the agent reported (a tool_call's activeForm, newest last), the time
  * so far, and a dry-run's result as soon as it came back, in its test
  * card's words. It is drawn like the agent's cards, so the reply's card can
- * take its place without a change of style.
+ * take its place without a change of style. `ready` once the reply has
+ * arrived: every step is done and the time stops.
  */
 export const LiveProgressCard = ({
   steps,
   result,
   startedAt,
+  ready = false,
 }: {
   steps: string[];
   result?: DryRunResult;
   startedAt: number;
+  ready?: boolean;
 }) => {
   const cardClasses = useCardStyles();
   const classes = useStyles();
-  const seconds = useSeconds(startedAt);
+  const seconds = useSeconds(startedAt, ready);
+  const title = ready ? 'Ready' : 'Working on your check';
   return (
-    <Box
-      className={cardClasses.card}
-      role="status"
-      aria-label="Working on your check"
-    >
+    <Box className={cardClasses.card} role="status" aria-label={title}>
       <Box className={cardClasses.head}>
         <span className={cardClasses.icon} aria-hidden="true">
-          <CircularProgress size={14} thickness={5} color="inherit" />
+          {ready ? (
+            <CheckIcon />
+          ) : (
+            <CircularProgress size={14} thickness={5} color="inherit" />
+          )}
         </span>
         <Typography variant="body2" className={cardClasses.title}>
-          Working on your check
+          {title}
         </Typography>
         <Typography variant="caption" className={cardClasses.subtitle}>
-          {steps[steps.length - 1] ?? 'Thinking'}
-          <span aria-hidden="true"> · {seconds}s</span>
+          {ready ? (
+            `Took ${seconds}s`
+          ) : (
+            <>
+              {steps[steps.length - 1] ?? 'Thinking'}
+              <span aria-hidden="true"> · {seconds}s</span>
+            </>
+          )}
         </Typography>
       </Box>
       {steps.length > 0 && (
@@ -81,7 +93,7 @@ export const LiveProgressCard = ({
           className={`${cardClasses.section} ${classes.steps}`}
         >
           {steps.map((step, i) => {
-            const current = i === steps.length - 1;
+            const current = !ready && i === steps.length - 1;
             return (
               <li key={i} className={classes.step}>
                 {current ? (

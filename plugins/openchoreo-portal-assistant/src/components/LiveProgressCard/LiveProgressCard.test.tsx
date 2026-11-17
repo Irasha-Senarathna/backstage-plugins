@@ -65,6 +65,29 @@ describe('LiveProgressCard', () => {
     expect(screen.getByText('· 3s', { exact: false })).toBeInTheDocument();
   });
 
+  it('once ready, ticks every step and says how long it took', () => {
+    jest.useFakeTimers();
+    const startedAt = Date.now();
+    jest.advanceTimersByTime(9000);
+    render(
+      <LiveProgressCard
+        steps={['Checking the rule', 'Writing the reply']}
+        startedAt={startedAt}
+        ready
+      />,
+    );
+
+    const card = screen.getByRole('status', { name: 'Ready' });
+    expect(within(card).getByText('Took 9s')).toBeInTheDocument();
+    expect(within(card).getAllByTitle('Done')).toHaveLength(2);
+    expect(within(card).queryByRole('progressbar')).toBeNull();
+
+    act(() => {
+      jest.advanceTimersByTime(3000);
+    });
+    expect(within(card).getByText('Took 9s')).toBeInTheDocument();
+  });
+
   it("shows a dry-run's result in its test card's words", () => {
     render(
       <LiveProgressCard

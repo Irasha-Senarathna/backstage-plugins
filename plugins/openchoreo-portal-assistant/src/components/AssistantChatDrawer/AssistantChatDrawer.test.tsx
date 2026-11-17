@@ -1226,3 +1226,109 @@ describe('AssistantChatDrawer live progress', () => {
     expect(progressCard()).toBeNull();
   });
 });
+
+describe('AssistantChatDrawer hand-off from the live progress card', () => {
+  const allowMotion = (allowed: boolean) =>
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: (query: string) => ({
+        matches: allowed && query.includes('no-preference'),
+      }),
+    });
+
+  const startTurn = async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    sendMessage('repos must be private');
+    await fireStreamEvent({
+      type: 'tool_call',
+      tool: 'validate_check',
+      activeForm: 'Checking the rule',
+    });
+  };
+
+  const wait = async (ms: number) => {
+    await act(async () => {
+      jest.advanceTimersByTime(ms);
+    });
+  };
+
+  beforeEach(() => {
+    jest.useFakeTimers();
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
+    Object.defineProperty(window, 'matchMedia', {
+      configurable: true,
+      writable: true,
+      value: undefined,
+    });
+  });
+
+  it('shows every step done, then lets the reply take the card’s place', async () => {
+    allowMotion(true);
+    await startTurn();
+
+    await fireStreamEvent({ type: 'done', message: 'Here is the check.' });
+    const card = screen.getByRole('status', { name: 'Ready' });
+    expect(within(card).queryByRole('progressbar')).toBeNull();
+    expect(screen.queryByText('Here is the check.')).toBeNull();
+
+    await wait(300);
+    expect(screen.getByText('Here is the check.')).toBeInTheDocument();
+    expect(screen.getByRole('status', { name: 'Ready' })).toBeInTheDocument();
+
+    await wait(280);
+    await finishStream();
+    expect(screen.queryByRole('status', { name: 'Ready' })).toBeNull();
+    expect(screen.getByText('Here is the check.')).toBeInTheDocument();
+  });
+
+  it('keeps the composer off until the reply has taken the card’s place', async () => {
+    allowMotion(true);
+    await startTurn();
+
+    await fireStreamEvent({ type: 'done', message: 'Here is the check.' });
+    await finishStream();
+    expect(
+      screen.getByPlaceholderText(/message portal assistant/i),
+    ).toBeDisabled();
+
+    await wait(300);
+    expect(
+      screen.getByPlaceholderText(/message portal assistant/i),
+    ).toBeDisabled();
+    await wait(280);
+    expect(
+      screen.getByPlaceholderText(/message portal assistant/i),
+    ).toBeEnabled();
+  });
+
+  it('swaps at once when the browser asks for less motion', async () => {
+    allowMotion(false);
+    await startTurn();
+
+    await fireStreamEvent({ type: 'done', message: 'Here is the check.' });
+
+    expect(screen.getByText('Here is the check.')).toBeInTheDocument();
+    expect(screen.queryByRole('status', { name: 'Ready' })).toBeNull();
+  });
+
+  it('takes the card away at once on an error', async () => {
+    allowMotion(true);
+    await startTurn();
+
+    await fireStreamEvent({ type: 'error', message: 'The agent failed.' });
+
+    expect(screen.getByText('The agent failed.')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('status', { name: 'Working on your check' }),
+    ).toBeNull();
+  });
+});

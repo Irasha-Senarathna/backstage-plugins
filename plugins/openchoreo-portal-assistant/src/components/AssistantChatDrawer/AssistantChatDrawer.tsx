@@ -53,6 +53,15 @@ const ENTITY_TAG_RE = /<(?:comp|proj|env|ns):([^>]+)>/g;
 function stripEntityTags(text: string): string {
   return text.replace(ENTITY_TAG_RE, '`$1`');
 }
+
+// A check authoring reply's hand-off from the live progress card: the card
+// shows every step done for READY_MS, then folds away over LEAVE_MS while
+// the reply fades in where it was (styles: handoff, handedOff).
+const READY_MS = 300;
+const LEAVE_MS = 280;
+const pause = (ms: number) =>
+  new Promise<void>(resolve => setTimeout(resolve, ms));
+
 /**
  * Pulls the structured check object out of a check_authoring reply's
  * fenced ```json block, so individual fields can get their own copy
@@ -354,6 +363,9 @@ export const AssistantChatDrawer = ({
   //
   // ``ui`` is the A2UI messages the agent sent with this turn (today the
   // answer buttons of a check edit question), rendered under the reply.
+  //
+  // ``handedOff`` marks a reply that took the live progress card's place:
+  // it fades in where the card was.
   type ChatItem = {
     kind: 'message';
     role: 'user' | 'assistant';
@@ -361,6 +373,7 @@ export const AssistantChatDrawer = ({
     fixPrompt?: string;
     confirmation?: ConfirmationRequired;
     ui?: unknown[];
+    handedOff?: boolean;
   };
 
   const [timeline, setTimeline] = useState<ChatItem[]>([]);
@@ -369,11 +382,14 @@ export const AssistantChatDrawer = ({
   const [toolStatus, setToolStatus] = useState<string | null>(null);
   // What the turn in flight has done so far, for the live progress card of
   // a check authoring turn: each step the agent reported (newest last) and
-  // a dry-run's result. Null when no turn is waiting.
+  // a dry-run's result. ``ready`` once the reply has arrived, ``leaving``
+  // while the reply takes the card's place. Null when no turn is waiting.
   const [progress, setProgress] = useState<{
     steps: string[];
     result?: DryRunResult;
     startedAt: number;
+    ready?: boolean;
+    leaving?: boolean;
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
@@ -412,11 +428,29 @@ export const AssistantChatDrawer = ({
 
   const abortRef = useRef<AbortController | null>(null);
   const bodyRef = useRef<HTMLDivElement | null>(null);
+  // The latest reply, while it is one handed off from the live progress card.
+  const handedOffRef = useRef<HTMLDivElement | null>(null);
+  // Counts turns and resets, so a hand-off still pausing when the chat is
+  // cleared or a new one starts leaves the new timeline alone.
+  const turnRef = useRef(0);
 
-  // Auto-scroll to the bottom on new content.
+  // Auto-scroll to the bottom on new content — except to a handed-off reply
+  // taller than the drawer: show its head, where the card was, not its end.
   useEffect(() => {
     const el = bodyRef.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const reply = handedOffRef.current;
+    if (reply && reply.offsetHeight > el.clientHeight) {
+      el.scrollTo({
+        top:
+          el.scrollTop +
+          reply.getBoundingClientRect().top -
+          el.getBoundingClientRect().top,
+        behavior: 'smooth',
+      });
+    } else {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [timeline, streaming, toolStatus, progress, error]);
 
   const handleStop = useCallback(() => {
@@ -425,6 +459,7 @@ export const AssistantChatDrawer = ({
 
   const handleClear = useCallback(() => {
     abortRef.current?.abort();
+    turnRef.current++;
     setTimeline([]);
     setStreaming('');
     setToolStatus(null);
@@ -498,6 +533,7 @@ export const AssistantChatDrawer = ({
     async (rawText: string, options?: { resetHistory?: boolean }) => {
       const trimmed = rawText.trim();
       if (!trimmed || isSending) return;
+      const turn = ++turnRef.current;
 
       const userItem: ChatItem = {
         kind: 'message',
@@ -540,6 +576,8 @@ export const AssistantChatDrawer = ({
       // Arrive before ``done``; attached to the reply they belong to.
       let confirmation: ConfirmationRequired | undefined;
       let ui: unknown[] | undefined;
+      // A check authoring reply taking the live progress card's place.
+      let handoff: Promise<void> | undefined;
 
       try {
         await api.streamChat(
@@ -572,28 +610,52 @@ export const AssistantChatDrawer = ({
               case 'a2ui':
                 ui = event.messages;
                 break;
-              case 'done':
-                if (typeof event.message === 'string' && event.message !== '') {
-                  setTimeline(prev => [
-                    ...prev,
-                    {
-                      kind: 'message',
-                      role: 'assistant',
-                      content: event.message,
-                      // Snake_case on the wire (matches the backend's
-                      // DoneEvent field). Only set on build_failure
-                      // turns where the agent surfaced a code-level
-                      // cause; absent for everything else.
-                      fixPrompt: event.fix_prompt || undefined,
-                      confirmation,
-                      ui,
-                    },
-                  ]);
-                }
+              case 'done': {
+                const reply: ChatItem | undefined =
+                  typeof event.message === 'string' && event.message !== ''
+                    ? {
+                        kind: 'message',
+                        role: 'assistant',
+                        content: event.message,
+                        // Snake_case on the wire (matches the backend's
+                        // DoneEvent field). Only set on build_failure
+                        // turns where the agent surfaced a code-level
+                        // cause; absent for everything else.
+                        fixPrompt: event.fix_prompt || undefined,
+                        confirmation,
+                        ui,
+                      }
+                    : undefined;
                 setStreaming('');
                 setToolStatus(null);
-                setProgress(null);
+                // A check authoring reply takes the live progress card's
+                // place smoothly, unless the browser asks for reduced
+                // motion (or can't tell).
+                const smooth =
+                  scope.caseType === 'check_authoring' &&
+                  window.matchMedia?.('(prefers-reduced-motion: no-preference)')
+                    .matches;
+                if (!smooth) {
+                  if (reply) setTimeline(prev => [...prev, reply]);
+                  setProgress(null);
+                  break;
+                }
+                handoff = (async () => {
+                  setProgress(prev => prev && { ...prev, ready: true });
+                  await pause(READY_MS);
+                  if (turnRef.current !== turn) return;
+                  if (reply) {
+                    setTimeline(prev => [
+                      ...prev,
+                      { ...reply, handedOff: true },
+                    ]);
+                  }
+                  setProgress(prev => prev && { ...prev, leaving: true });
+                  await pause(LEAVE_MS);
+                  if (turnRef.current === turn) setProgress(null);
+                })();
                 break;
+              }
               case 'error':
                 setError(event.message);
                 setStreaming('');
@@ -606,6 +668,9 @@ export const AssistantChatDrawer = ({
           },
           controller.signal,
         );
+        // The turn (and the disabled composer) lasts until the reply has
+        // taken the card's place.
+        await handoff;
       } catch (err) {
         if (err instanceof Error && err.name !== 'AbortError') {
           setError(err.message);
@@ -679,6 +744,7 @@ export const AssistantChatDrawer = ({
     // error state so the user sees a clean slate, then prefill the
     // composer with the launcher's draft message.
     abortRef.current?.abort();
+    turnRef.current++;
     setTimeline([]);
     setStreaming('');
     setToolStatus(null);
@@ -949,7 +1015,12 @@ export const AssistantChatDrawer = ({
           return (
             <Box
               key={`m-${i}`}
-              className={`${classes.message} ${classes.assistant}`}
+              className={`${classes.message} ${classes.assistant} ${
+                item.handedOff ? classes.handedOff : ''
+              }`}
+              {...(item.handedOff && i === timeline.length - 1
+                ? { ref: handedOffRef }
+                : {})}
             >
               {(() => {
                 // A change card carries the reply's sentence and the rules
@@ -1296,13 +1367,22 @@ export const AssistantChatDrawer = ({
           progress &&
           scope.caseType === 'check_authoring' && (
             <Box
-              className={`${classes.message} ${classes.assistant} ${classes.liveProgress}`}
+              className={`${classes.handoff} ${
+                progress.leaving ? classes.handoffLeaving : ''
+              }`}
             >
-              <LiveProgressCard
-                steps={progress.steps}
-                result={progress.result}
-                startedAt={progress.startedAt}
-              />
+              <Box className={classes.handoffInner}>
+                <Box
+                  className={`${classes.message} ${classes.assistant} ${classes.liveProgress}`}
+                >
+                  <LiveProgressCard
+                    steps={progress.steps}
+                    result={progress.result}
+                    startedAt={progress.startedAt}
+                    ready={progress.ready}
+                  />
+                </Box>
+              </Box>
             </Box>
           )}
 
