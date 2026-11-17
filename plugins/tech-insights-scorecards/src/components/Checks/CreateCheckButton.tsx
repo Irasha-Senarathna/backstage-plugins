@@ -5,6 +5,7 @@ import ListItemText from '@material-ui/core/ListItemText';
 import Menu from '@material-ui/core/Menu';
 import MenuItem from '@material-ui/core/MenuItem';
 import SvgIcon, { type SvgIconProps } from '@material-ui/core/SvgIcon';
+import { makeStyles } from '@material-ui/core/styles';
 import AddIcon from '@material-ui/icons/Add';
 import ArrowDropDownIcon from '@material-ui/icons/ArrowDropDown';
 import EditOutlinedIcon from '@material-ui/icons/EditOutlined';
@@ -18,6 +19,15 @@ const AiSparkleIcon = (props: SvgIconProps) => (
     <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z" />
   </SvgIcon>
 );
+
+/**
+ * The menu takes the button's width, so the button and both options share
+ * their edges; the options are compact to fit in that width.
+ */
+const useStyles = makeStyles({
+  option: { paddingLeft: 8, paddingRight: 8 },
+  optionIcon: { minWidth: 28 },
+});
 
 interface CreateCheckButtonProps {
   disabled: boolean;
@@ -33,6 +43,7 @@ interface CreateCheckButtonProps {
 export function CreateCheckButton(props: CreateCheckButtonProps) {
   const { disabled, onCreateManually, onGenerateWithAi } = props;
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const classes = useStyles();
 
   if (!onGenerateWithAi) {
     return (
@@ -75,18 +86,31 @@ export function CreateCheckButton(props: CreateCheckButtonProps) {
         getContentAnchorEl={null}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        PaperProps={{ style: { width: anchor?.offsetWidth } }}
       >
-        <MenuItem onClick={choose(onCreateManually)}>
-          <ListItemIcon>
+        <MenuItem
+          className={classes.option}
+          onClick={choose(onCreateManually)}
+        >
+          <ListItemIcon className={classes.optionIcon}>
             <EditOutlinedIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText primary="Create manually" />
+          <ListItemText
+            primary="Create manually"
+            primaryTypographyProps={{ variant: 'body2' }}
+          />
         </MenuItem>
-        <MenuItem onClick={choose(onGenerateWithAi)}>
-          <ListItemIcon>
+        <MenuItem
+          className={classes.option}
+          onClick={choose(onGenerateWithAi)}
+        >
+          <ListItemIcon className={classes.optionIcon}>
             <AiSparkleIcon fontSize="small" />
           </ListItemIcon>
-          <ListItemText primary="Generate with AI" />
+          <ListItemText
+            primary="Generate with AI"
+            primaryTypographyProps={{ variant: 'body2' }}
+          />
         </MenuItem>
       </Menu>
     </>
