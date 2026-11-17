@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { createContext, useContext, useState, type ReactNode } from 'react';
 import Box from '@material-ui/core/Box';
 import Button from '@material-ui/core/Button';
 import Checkbox from '@material-ui/core/Checkbox';
@@ -22,6 +22,57 @@ import {
   type ConfirmResult,
 } from '../../api/PortalAssistantApi';
 import { useButtonStyles, useCardStyles } from '../AgentUi/cardStyles';
+
+/** The check as it is after a save, for the chat to carry on with it. */
+export type SavedCheck = {
+  checkId: string;
+  kind: ConfirmationRequired['kind'];
+  /** Its name now: renamed when the suggested name was applied. */
+  name: string;
+  /** Set when the save gave it one: a new check, or an applied suggestion. */
+  description?: string;
+  /** The saved rule's conditions, as JSON (like ChatScope.currentRule). */
+  rule: string;
+  factIds?: string[];
+  appliesTo?: string[];
+  /** Its status now. */
+  status: CheckStatus;
+  /** An edit of a check that was published before this save. */
+  wasPublished: boolean;
+};
+
+function savedCheck(
+  card: ConfirmationRequired,
+  result: ConfirmResult,
+  applyTexts: boolean,
+): SavedCheck {
+  const applied = (field: string) =>
+    applyTexts
+      ? card.text_changes?.find(change => change.field === field)?.new
+      : undefined;
+  return {
+    checkId: result.check_id,
+    kind: card.kind,
+    name: applied('name') ?? card.check_name,
+    description:
+      applied('description') ??
+      (card.kind === 'create' ? card.description ?? undefined : undefined),
+    rule: card.new_rule,
+    factIds: card.fact_ids,
+    appliesTo: card.applies_to,
+    status: result.status,
+    wasPublished: card.kind === 'update' && card.status === 'published',
+  };
+}
+
+/**
+ * Draws the picker to test the card's check on a component. The drawer
+ * provides it, since it knows the catalog and sends the test as the next
+ * message; without it the card offers no test.
+ */
+export const ConfirmCardTestPicker = createContext<
+  ((card: ConfirmationRequired) => ReactNode) | undefined
+>(undefined);
 
 // The card's frame, sections and buttons come from the shared card styles
 // (../AgentUi/cardStyles), so it looks like the edit question's change card.
@@ -165,17 +216,22 @@ type Phase =
  * the change is shown. Nothing is saved until the user picks a button; the
  * change itself is fixed by the card's signed token, the click only picks
  * the status to end in and whether the suggested texts are applied. One
- * save per card.
+ * save per card. Until it is saved, the check can be tested on a component
+ * first (see ConfirmCardTestPicker).
  */
 export const ConfirmCard = ({
   card,
   onSaved,
   plain,
   note,
+  superseded = false,
 }: {
   card: ConfirmationRequired;
-  /** Called after a save, e.g. to refresh a check list. */
-  onSaved?: (result: ConfirmResult) => void;
+  /**
+   * Called after a save, e.g. to refresh a check list, with the check as
+   * saved so the chat can carry on with it.
+   */
+  onSaved?: (result: ConfirmResult, saved: SavedCheck) => void;
   /**
    * The rule in plain words, when the agent sent the card as an A2UI save
    * card: what changes for an edit, the conditions for a new check.
@@ -186,11 +242,17 @@ export const ConfirmCard = ({
    * an A2UI save card (the drawer then shows the card instead of the text).
    */
   note?: ReactNode;
+  /**
+   * A newer card for the same chat came after this one: an unsaved card
+   * can't be saved any more, so one draft is never saved twice.
+   */
+  superseded?: boolean;
 }) => {
   const classes = useStyles();
   const cardClasses = useCardStyles();
   const buttonClasses = useButtonStyles();
   const api = useApi(portalAssistantApiRef);
+  const testPicker = useContext(ConfirmCardTestPicker);
   const [phase, setPhase] = useState<Phase>({ name: 'open' });
   const [applyTexts, setApplyTexts] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -204,7 +266,7 @@ export const ConfirmCard = ({
     try {
       const result = await api.confirmChange(card.token, status, applyTexts);
       setPhase({ name: 'saved', result, asked: status });
-      onSaved?.(result);
+      onSaved?.(result, savedCheck(card, result, applyTexts));
     } catch (e) {
       setPhase({
         name: 'failed',
@@ -230,6 +292,8 @@ export const ConfirmCard = ({
   let statusLabel = 'Draft';
   if (isNew) statusLabel = 'New check';
   else if (card.status === 'published') statusLabel = 'Published';
+  // Only a card that can still be saved: nothing to test before then.
+  const open = phase.name === 'open' && !superseded;
 
   return (
     <Box
@@ -351,7 +415,7 @@ export const ConfirmCard = ({
                 size="small"
                 color="primary"
                 checked={applyTexts}
-                disabled={phase.name !== 'open'}
+                disabled={!open}
                 onChange={e => setApplyTexts(e.target.checked)}
               />
             }
@@ -401,8 +465,22 @@ export const ConfirmCard = ({
         )}
       </Box>
 
+      {open && card.valid && testPicker && (
+        <Box className={cardClasses.section}>
+          <Typography variant="body2">
+            Not sure it's right? Test it on a component before you save.
+          </Typography>
+          {testPicker(card)}
+        </Box>
+      )}
+
       <Box className={classes.footer}>
-        {(phase.name === 'open' || phase.name === 'saving') && (
+        {superseded && phase.name === 'open' && (
+          <Typography variant="body2" color="textSecondary">
+            A newer version of this check is below.
+          </Typography>
+        )}
+        {(open || phase.name === 'saving') && (
           <>
             <Box className={classes.buttons}>
               {card.valid &&

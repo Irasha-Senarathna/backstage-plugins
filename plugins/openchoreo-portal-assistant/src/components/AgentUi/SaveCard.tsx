@@ -5,7 +5,7 @@ import { CommonSchemas } from '@a2ui/web_core/v1_0';
 import type { ConfirmationRequired } from '../../api/PortalAssistantApi';
 import { ConfirmCard } from '../ConfirmCard/ConfirmCard';
 import { children, type ChildRef } from './cardStyles';
-import { AgentUiMarkdown, AgentUiSaved } from './context';
+import { AgentUiMarkdown, AgentUiSaved, AgentUiSuperseded } from './context';
 
 /**
  * The confirm card of a check change, sent by the agent as an A2UI surface.
@@ -45,6 +45,7 @@ export const SaveCard = createBinderlessComponentImplementation(
   SaveCardApi,
   ({ context, buildChild }) => {
     const onSaved = useContext(AgentUiSaved);
+    const superseded = useContext(AgentUiSuperseded);
     const renderMarkdown = useContext(AgentUiMarkdown);
     const { card, plain, note } = context.componentModel
       .properties as unknown as SaveCardProps;
@@ -52,6 +53,7 @@ export const SaveCard = createBinderlessComponentImplementation(
       <ConfirmCard
         card={{ ...card, type: 'confirmation_required' }}
         onSaved={onSaved}
+        superseded={superseded}
         plain={
           plain && plain.length > 0 ? children(plain, buildChild) : undefined
         }

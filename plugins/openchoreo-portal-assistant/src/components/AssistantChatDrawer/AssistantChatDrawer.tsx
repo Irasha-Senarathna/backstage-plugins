@@ -29,14 +29,21 @@ import {
   type ChatMessage,
   type ChatScope,
   type ConfirmationRequired,
+  type ConfirmResult,
   type StreamEvent,
 } from '../../api/PortalAssistantApi';
 import type { PinnedContext } from '../AssistantContext/AssistantDrawerContext';
 import { AgentUi, hasReplyCard, hasSaveCard } from '../AgentUi/AgentUi';
-import { ConfirmCard } from '../ConfirmCard/ConfirmCard';
+import { ComponentPicker } from '../ComponentPicker/ComponentPicker';
+import {
+  ConfirmCard,
+  ConfirmCardTestPicker,
+  type SavedCheck,
+} from '../ConfirmCard/ConfirmCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
 import { checkAuthoringWelcome } from './checkAuthoringWelcome';
+import { SavedNextStep } from './SavedNextStep';
 
 /**
  * Strip ``<comp:NAME>`` / ``<proj:NAME>`` / ``<env:NAME>`` /
@@ -315,7 +322,7 @@ export const AssistantChatDrawer = ({
   // but new turns use the latest scope. The pinned context (if any)
   // overrides URL-derived component/namespace so an explicit pin always wins.
   // scopeOverrides is applied last and wins over everything.
-  const scope = useMemo(() => {
+  const baseScope = useMemo(() => {
     const fromPath = deriveScopeFromPath(location.pathname);
     const fromPin: ChatScope = pin
       ? {
@@ -338,16 +345,40 @@ export const AssistantChatDrawer = ({
     return scopeOverrides ? { ...fromPin, ...scopeOverrides } : fromPin;
   }, [location.pathname, pin, scopeOverrides]);
 
+  // Once a save card saved a check, the rest of the chat is about that
+  // check, as an edit chat for it: a test only tests it, and a later change
+  // updates it instead of creating another check. Cleared with the chat.
+  const [savedCheck, setSavedCheck] = useState<SavedCheck>();
+  const scope = useMemo<ChatScope>(
+    () =>
+      savedCheck
+        ? {
+            ...baseScope,
+            checkId: savedCheck.checkId,
+            checkName: savedCheck.name,
+            ...(savedCheck.description
+              ? { checkDescription: savedCheck.description }
+              : {}),
+            currentRule: savedCheck.rule,
+            ...(savedCheck.factIds?.length
+              ? { selectedFactIds: savedCheck.factIds }
+              : {}),
+          }
+        : baseScope,
+    [baseScope, savedCheck],
+  );
+
   // A check authoring chat opens with a welcome card (or, from "Edit with
-  // AI", an intro to the check). It is worked out from the scope, not kept
-  // in the timeline, so it is never sent to the agent, survives Clear and
-  // follows the check when another one is opened.
+  // AI", an intro to the check). It is worked out from the scope the chat
+  // was opened with, not kept in the timeline, so it is never sent to the
+  // agent, survives Clear, follows the check when another one is opened and
+  // stays the same after a save.
   const welcome = useMemo(
     () =>
-      scope.caseType === 'check_authoring'
-        ? checkAuthoringWelcome(scope)
+      baseScope.caseType === 'check_authoring'
+        ? checkAuthoringWelcome(baseScope)
         : undefined,
-    [scope],
+    [baseScope],
   );
 
   // The agent is read-only — every timeline item is a plain user / assistant
@@ -365,14 +396,23 @@ export const AssistantChatDrawer = ({
   //
   // ``ui`` is the A2UI messages the agent sent with this turn (today the
   // answer buttons of a check edit question), rendered under the reply.
-  type ChatItem = {
-    kind: 'message';
-    role: 'user' | 'assistant';
-    content: string;
-    fixPrompt?: string;
-    confirmation?: ConfirmationRequired;
-    ui?: unknown[];
-  };
+  //
+  // A ``next`` item is the drawer's own follow-up after a save card saved
+  // a check (SavedNextStep): it is shown, never sent to the agent.
+  type ChatItem =
+    | {
+        kind: 'message';
+        role: 'user' | 'assistant';
+        content: string;
+        fixPrompt?: string;
+        confirmation?: ConfirmationRequired;
+        ui?: unknown[];
+      }
+    | { kind: 'next'; saved: SavedCheck };
+
+  /** Whether an item carries a save card (as A2UI or the plain card). */
+  const hasSave = (item: ChatItem) =>
+    item.kind === 'message' && (!!item.confirmation || hasSaveCard(item.ui));
 
   const [timeline, setTimeline] = useState<ChatItem[]>([]);
   const [input, setInput] = useState('');
@@ -409,7 +449,12 @@ export const AssistantChatDrawer = ({
   // Helpers — derive text-only ChatMessage history (what the backend wants)
   // from the unified timeline.
   const messageHistory: ChatMessage[] = useMemo(
-    () => timeline.map(({ role, content }) => ({ role, content })),
+    () =>
+      timeline.flatMap(item =>
+        item.kind === 'message'
+          ? [{ role: item.role, content: item.content }]
+          : [],
+      ),
     [timeline],
   );
 
@@ -429,6 +474,7 @@ export const AssistantChatDrawer = ({
   const handleClear = useCallback(() => {
     abortRef.current?.abort();
     setTimeline([]);
+    setSavedCheck(undefined);
     setStreaming('');
     setToolStatus(null);
     setError(null);
@@ -626,6 +672,54 @@ export const AssistantChatDrawer = ({
     [sendMessage],
   );
 
+  // A save card saved a check: refresh the page's check list, carry on with
+  // the saved check, and offer to try it on a component.
+  const handleSaved = useCallback(
+    (_result: ConfirmResult, saved: SavedCheck) => {
+      onChecksChanged?.();
+      setSavedCheck(saved);
+      setTimeline(prev => [...prev, { kind: 'next', saved }]);
+    },
+    [onChecksChanged],
+  );
+
+  // The full ref ("component:default/order-api") so the agent never guesses
+  // a namespace; the wording is what its test-only path recognises.
+  const testOn = useCallback(
+    (entityRef: string) => {
+      void sendMessage(`Test it on ${entityRef}`);
+    },
+    [sendMessage],
+  );
+
+  // The kinds a check applies to: the save card's, or else those of its
+  // facts' retrievers. Empty (Components) when it isn't limited.
+  const kindsOf = useCallback(
+    (appliesTo?: string[], factIds?: string[]) => {
+      if (appliesTo?.length) return appliesTo;
+      const ids = factIds?.length ? factIds : scope.selectedFactIds ?? [];
+      return Array.from(
+        new Set(
+          (scope.availableFactRetrievers ?? [])
+            .filter(retriever => ids.includes(retriever.id))
+            .flatMap(retriever => retriever.kinds ?? []),
+        ),
+      );
+    },
+    [scope],
+  );
+
+  const renderTestPicker = useCallback(
+    (card: ConfirmationRequired) => (
+      <ComponentPicker
+        kinds={kindsOf(card.applies_to, card.fact_ids)}
+        disabled={isSending}
+        onTest={testOn}
+      />
+    ),
+    [kindsOf, isSending, testOn],
+  );
+
   // When an external trigger (e.g. failed-build snackbar / Investigate
   // launcher) opens the drawer with a pre-seeded message, **draft it
   // into the composer** instead of auto-sending. The user reviews the
@@ -669,6 +763,7 @@ export const AssistantChatDrawer = ({
     // composer with the launcher's draft message.
     abortRef.current?.abort();
     setTimeline([]);
+    setSavedCheck(undefined);
     setStreaming('');
     setToolStatus(null);
     setError(null);
@@ -748,493 +843,524 @@ export const AssistantChatDrawer = ({
       </Box>
 
       <div className={classes.body} ref={bodyRef}>
-        {welcome && (
-          <Box className={`${classes.message} ${classes.assistant}`}>
-            <AgentUi
-              messages={welcome}
-              // Like the agent's cards: answerable until the chat moves on.
-              disabled={isSending || timeline.length > 0}
-              onAction={text => sendMessage(text)}
-            />
-          </Box>
-        )}
+        {/* Save cards offer a test before saving with this picker. */}
+        <ConfirmCardTestPicker.Provider value={renderTestPicker}>
+          {welcome && (
+            <Box className={`${classes.message} ${classes.assistant}`}>
+              <AgentUi
+                messages={welcome}
+                // Like the agent's cards: answerable until the chat moves on.
+                disabled={isSending || timeline.length > 0}
+                onAction={text => sendMessage(text)}
+              />
+            </Box>
+          )}
 
-        {!welcome && timeline.length === 0 && !streaming && !toolStatus && (
-          <Box className={classes.emptyState}>
-            <Typography variant="body2">
+          {!welcome && timeline.length === 0 && !streaming && !toolStatus && (
+            <Box className={classes.emptyState}>
+              <Typography variant="body2">
+                {(() => {
+                  if (scope.caseType === 'build_failure') {
+                    return (
+                      <>
+                        Ask anything about builds for{' '}
+                        <em>{scope.component ?? 'this component'}</em> — failed
+                        runs, build configuration, workflows.
+                      </>
+                    );
+                  }
+                  if (scope.caseType === 'runtime_debug') {
+                    // The same empty-state copy covers both anchors —
+                    // the bridge between logs and traces is the whole
+                    // point of runtime_debug.
+                    const subject =
+                      scope.component ?? scope.project ?? 'this service';
+                    return (
+                      <>
+                        Ask anything about runtime behaviour for{' '}
+                        <em>{subject}</em> — errors, slow requests, the path
+                        between a log line and the request that produced it.
+                      </>
+                    );
+                  }
+                  return (
+                    <>
+                      Ask anything about your platform — components, projects,
+                      environments.
+                    </>
+                  );
+                })()}
+              </Typography>
               {(() => {
-                if (scope.caseType === 'build_failure') {
-                  return (
-                    <>
-                      Ask anything about builds for{' '}
-                      <em>{scope.component ?? 'this component'}</em> — failed
-                      runs, build configuration, workflows.
-                    </>
-                  );
-                }
-                if (scope.caseType === 'runtime_debug') {
-                  // The same empty-state copy covers both anchors —
-                  // the bridge between logs and traces is the whole
-                  // point of runtime_debug.
-                  const subject =
-                    scope.component ?? scope.project ?? 'this service';
-                  return (
-                    <>
-                      Ask anything about runtime behaviour for{' '}
-                      <em>{subject}</em> — errors, slow requests, the path
-                      between a log line and the request that produced it.
-                    </>
-                  );
+                // Launcher-supplied chips win when present (e.g. trace
+                // launcher tailoring chips to the focused trace's
+                // metadata). Otherwise fall back to the per-caseType
+                // defaults below so the drawer still has helpful starter
+                // prompts when opened from the generic FAB.
+                //
+                // Default chips can carry a shorter ``label`` than the
+                // ``message`` that gets sent — the chip surface is narrow
+                // but the agent benefits from a fuller, less ambiguous
+                // prompt. Launcher-supplied chips stay verbatim
+                // (label === message) for back-compat with existing callers.
+                let chips: { label: string; message: string }[] = (
+                  suggestions ?? []
+                ).map(s => ({ label: s, message: s }));
+                if (chips.length === 0) {
+                  if (scope.caseType === 'build_failure') {
+                    chips = [
+                      {
+                        label: 'Why did the build fail?',
+                        message: 'Why did the build fail?',
+                      },
+                    ];
+                  } else if (scope.caseType === 'runtime_debug') {
+                    // runtime_debug is launched from the Logs tab today;
+                    // there's no trace-anchored launcher. Per-row
+                    // InvestigateLogButton can override these with
+                    // pinned-log-aware suggestions.
+                    //
+                    // ``label === message`` is intentional — what the
+                    // user sees on the chip is what lands in the chat
+                    // as their turn. Earlier versions used a verbose
+                    // ``message`` to give the model extra hints
+                    // ("…in these logs", "…in the window"), but the
+                    // runtime_debug scope now carries prefetchedLogs,
+                    // logLevels, logsStartTime/End and pinnedLog* — so
+                    // those hints are redundant and just bloat the
+                    // visible user-turn in the drawer.
+                    chips = [
+                      {
+                        label: 'Investigate the error',
+                        message: 'Investigate the error',
+                      },
+                      {
+                        label: 'What triggered this?',
+                        message: 'What triggered this?',
+                      },
+                      {
+                        label: 'When did this start?',
+                        message: 'When did this start?',
+                      },
+                    ];
+                  } else {
+                    chips = [
+                      {
+                        label: 'List my components',
+                        message: 'List my components',
+                      },
+                      {
+                        label: 'Which environments are configured?',
+                        message: 'Which environments are configured?',
+                      },
+                      {
+                        label: 'Show projects in this namespace',
+                        message: 'Show projects in this namespace',
+                      },
+                    ];
+                  }
                 }
                 return (
-                  <>
-                    Ask anything about your platform — components, projects,
-                    environments.
-                  </>
+                  <Box className={classes.suggestionStrip}>
+                    {chips.map(c => (
+                      <Chip
+                        key={c.label}
+                        label={c.label}
+                        variant="outlined"
+                        size="small"
+                        clickable
+                        className={classes.suggestionChip}
+                        onClick={() => handleSuggestion(c.message)}
+                      />
+                    ))}
+                  </Box>
                 );
               })()}
-            </Typography>
-            {(() => {
-              // Launcher-supplied chips win when present (e.g. trace
-              // launcher tailoring chips to the focused trace's
-              // metadata). Otherwise fall back to the per-caseType
-              // defaults below so the drawer still has helpful starter
-              // prompts when opened from the generic FAB.
-              //
-              // Default chips can carry a shorter ``label`` than the
-              // ``message`` that gets sent — the chip surface is narrow
-              // but the agent benefits from a fuller, less ambiguous
-              // prompt. Launcher-supplied chips stay verbatim
-              // (label === message) for back-compat with existing callers.
-              let chips: { label: string; message: string }[] = (
-                suggestions ?? []
-              ).map(s => ({ label: s, message: s }));
-              if (chips.length === 0) {
-                if (scope.caseType === 'build_failure') {
-                  chips = [
-                    {
-                      label: 'Why did the build fail?',
-                      message: 'Why did the build fail?',
-                    },
-                  ];
-                } else if (scope.caseType === 'runtime_debug') {
-                  // runtime_debug is launched from the Logs tab today;
-                  // there's no trace-anchored launcher. Per-row
-                  // InvestigateLogButton can override these with
-                  // pinned-log-aware suggestions.
-                  //
-                  // ``label === message`` is intentional — what the
-                  // user sees on the chip is what lands in the chat
-                  // as their turn. Earlier versions used a verbose
-                  // ``message`` to give the model extra hints
-                  // ("…in these logs", "…in the window"), but the
-                  // runtime_debug scope now carries prefetchedLogs,
-                  // logLevels, logsStartTime/End and pinnedLog* — so
-                  // those hints are redundant and just bloat the
-                  // visible user-turn in the drawer.
-                  chips = [
-                    {
-                      label: 'Investigate the error',
-                      message: 'Investigate the error',
-                    },
-                    {
-                      label: 'What triggered this?',
-                      message: 'What triggered this?',
-                    },
-                    {
-                      label: 'When did this start?',
-                      message: 'When did this start?',
-                    },
-                  ];
-                } else {
-                  chips = [
-                    {
-                      label: 'List my components',
-                      message: 'List my components',
-                    },
-                    {
-                      label: 'Which environments are configured?',
-                      message: 'Which environments are configured?',
-                    },
-                    {
-                      label: 'Show projects in this namespace',
-                      message: 'Show projects in this namespace',
-                    },
-                  ];
-                }
-              }
+            </Box>
+          )}
+
+          {timeline.map((item, i) => {
+            // User turns never contain an Evidence section — bypass the
+            // splitter and render verbatim. For assistant turns, split
+            // the diagnosis + next action from the supporting evidence
+            // so the actionable bits aren't scrolled out of view by a
+            // long bullet list. ``<details>`` is closed by default
+            // (collapsed) — the user opts in to seeing the evidence.
+            // Streaming-buffer rendering (below) deliberately skips this
+            // split: while tokens are arriving the response may not yet
+            // contain both opener and closer, and splitting mid-stream
+            // would reflow as the closer lands. The drawer's existing
+            // ``done`` handler clears the streaming buffer and the
+            // message lands in the timeline where the split applies.
+            //
+            // A newer save card turns an unsaved one off, and the follow-up
+            // after a save with it: the check changed again.
+            const superseded = timeline.slice(i + 1).some(hasSave);
+            if (item.kind === 'next') {
               return (
-                <Box className={classes.suggestionStrip}>
-                  {chips.map(c => (
-                    <Chip
-                      key={c.label}
-                      label={c.label}
-                      variant="outlined"
-                      size="small"
-                      clickable
-                      className={classes.suggestionChip}
-                      onClick={() => handleSuggestion(c.message)}
+                <Box
+                  key={`n-${i}`}
+                  className={`${classes.message} ${classes.assistant}`}
+                >
+                  <SavedNextStep saved={item.saved}>
+                    <ComponentPicker
+                      kinds={kindsOf(item.saved.appliesTo, item.saved.factIds)}
+                      disabled={isSending || superseded}
+                      onTest={testOn}
                     />
-                  ))}
+                  </SavedNextStep>
                 </Box>
               );
-            })()}
-          </Box>
-        )}
-
-        {timeline.map((item, i) => {
-          // User turns never contain an Evidence section — bypass the
-          // splitter and render verbatim. For assistant turns, split
-          // the diagnosis + next action from the supporting evidence
-          // so the actionable bits aren't scrolled out of view by a
-          // long bullet list. ``<details>`` is closed by default
-          // (collapsed) — the user opts in to seeing the evidence.
-          // Streaming-buffer rendering (below) deliberately skips this
-          // split: while tokens are arriving the response may not yet
-          // contain both opener and closer, and splitting mid-stream
-          // would reflow as the closer lands. The drawer's existing
-          // ``done`` handler clears the streaming buffer and the
-          // message lands in the timeline where the split applies.
-          const normalised = stripEntityTags(item.content);
-          if (item.role === 'user') {
+            }
+            const normalised = stripEntityTags(item.content);
+            if (item.role === 'user') {
+              return (
+                <Box
+                  key={`m-${i}`}
+                  className={`${classes.message} ${classes.user}`}
+                >
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                    {normalised}
+                  </ReactMarkdown>
+                </Box>
+              );
+            }
+            const { summary, details } = splitForCollapse(normalised);
             return (
               <Box
                 key={`m-${i}`}
-                className={`${classes.message} ${classes.user}`}
+                className={`${classes.message} ${classes.assistant}`}
               >
-                <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                  {normalised}
-                </ReactMarkdown>
-              </Box>
-            );
-          }
-          const { summary, details } = splitForCollapse(normalised);
-          return (
-            <Box
-              key={`m-${i}`}
-              className={`${classes.message} ${classes.assistant}`}
-            >
-              {(() => {
-                // A change card carries the reply's sentence and the rules
-                // in plain words: it replaces the reply's text.
-                if (hasReplyCard(item.ui)) return null;
-                const parsedCheck =
-                  scope.caseType === 'check_authoring'
-                    ? extractCheckSections(normalised)
-                    : null;
-                if (!parsedCheck) {
-                  return (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {summary}
-                    </ReactMarkdown>
-                  );
-                }
-                if (item.confirmation) {
-                  // The confirm card below shows the check, rule and
-                  // suggested texts; keep only the reply's own words.
-                  const words = [
-                    parsedCheck.preamble?.replace(
-                      /^\s*Edited rule:?\s*$/im,
-                      '',
-                    ),
-                    parsedCheck.trailing,
-                  ]
-                    .map(part => part?.trim())
-                    .filter(Boolean)
-                    .join('\n\n');
-                  return words ? (
-                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {words}
-                    </ReactMarkdown>
-                  ) : null;
-                }
-                return (
-                  <Box my={1}>
-                    {parsedCheck.preamble && (
+                {(() => {
+                  // A change card carries the reply's sentence and the rules
+                  // in plain words: it replaces the reply's text.
+                  if (hasReplyCard(item.ui)) return null;
+                  const parsedCheck =
+                    scope.caseType === 'check_authoring'
+                      ? extractCheckSections(normalised)
+                      : null;
+                  if (!parsedCheck) {
+                    return (
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {parsedCheck.preamble}
+                        {summary}
                       </ReactMarkdown>
-                    )}
-                    {parsedCheck.name && (
-                      <Box
-                        display="flex"
-                        alignItems="center"
-                        style={{ gap: 2 }}
-                      >
-                        <Typography variant="body2">
-                          <strong>Name:</strong> {parsedCheck.name}
-                        </Typography>
-                        <IconButton
-                          size="small"
-                          style={{ padding: 2 }}
-                          onClick={() =>
-                            handleCopyPrompt(
-                              parsedCheck.name!,
-                              'Copied — paste into the Name field',
-                            )
-                          }
-                        >
-                          <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
-                        </IconButton>
-                      </Box>
-                    )}
-                    {parsedCheck.description && (
-                      <Box
-                        display="flex"
-                        alignItems="center"
-                        style={{ gap: 2 }}
-                      >
-                        <Typography variant="body2">
-                          <strong>Description:</strong>{' '}
-                          {parsedCheck.description}
-                        </Typography>
-                        <IconButton
-                          size="small"
-                          style={{ padding: 2 }}
-                          onClick={() =>
-                            handleCopyPrompt(
-                              parsedCheck.description!,
-                              'Copied — paste into the Description field',
-                            )
-                          }
-                        >
-                          <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
-                        </IconButton>
-                      </Box>
-                    )}
-                    {parsedCheck.factRetriever && (
-                      <Typography variant="body2">
-                        <strong>
-                          {parsedCheck.isSuggestedFactRetriever
-                            ? 'Suggested Fact Retriever:'
-                            : 'Fact Retriever:'}
-                        </strong>{' '}
-                        {parsedCheck.factRetriever}
-                      </Typography>
-                    )}
-                    {parsedCheck.category && (
-                      <Typography variant="body2">
-                        <strong>Suggested Category:</strong>{' '}
-                        {parsedCheck.category}
-                      </Typography>
-                    )}
-                    {parsedCheck.maturityTier && (
-                      <Typography variant="body2">
-                        <strong>Suggested Maturity Tier:</strong>{' '}
-                        {parsedCheck.maturityTier}
-                      </Typography>
-                    )}
-                    {parsedCheck.ruleJson && (
-                      <Box>
+                    );
+                  }
+                  if (item.confirmation) {
+                    // The confirm card below shows the check, rule and
+                    // suggested texts; keep only the reply's own words.
+                    const words = [
+                      parsedCheck.preamble?.replace(
+                        /^\s*Edited rule:?\s*$/im,
+                        '',
+                      ),
+                      parsedCheck.trailing,
+                    ]
+                      .map(part => part?.trim())
+                      .filter(Boolean)
+                      .join('\n\n');
+                    return words ? (
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {words}
+                      </ReactMarkdown>
+                    ) : null;
+                  }
+                  return (
+                    <Box my={1}>
+                      {parsedCheck.preamble && (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {parsedCheck.preamble}
+                        </ReactMarkdown>
+                      )}
+                      {parsedCheck.name && (
                         <Box
                           display="flex"
                           alignItems="center"
                           style={{ gap: 2 }}
                         >
                           <Typography variant="body2">
-                            <strong>Rule (json-rules-engine conditions)</strong>
+                            <strong>Name:</strong> {parsedCheck.name}
                           </Typography>
                           <IconButton
                             size="small"
                             style={{ padding: 2 }}
-                            aria-label="Copy rule"
                             onClick={() =>
                               handleCopyPrompt(
-                                parsedCheck.ruleJson!,
-                                'Copied — paste into the Rule field',
+                                parsedCheck.name!,
+                                'Copied — paste into the Name field',
                               )
                             }
                           >
                             <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
                           </IconButton>
                         </Box>
-                        <Typography
-                          variant="body2"
-                          component="pre"
-                          style={{
-                            fontFamily: 'monospace',
-                            fontSize: 12,
-                            overflowX: 'auto',
-                            margin: 0,
-                          }}
+                      )}
+                      {parsedCheck.description && (
+                        <Box
+                          display="flex"
+                          alignItems="center"
+                          style={{ gap: 2 }}
                         >
-                          {parsedCheck.ruleJson}
-                        </Typography>
-                      </Box>
-                    )}
-                    {parsedCheck.suggestions && (
-                      <Box mt={1}>
+                          <Typography variant="body2">
+                            <strong>Description:</strong>{' '}
+                            {parsedCheck.description}
+                          </Typography>
+                          <IconButton
+                            size="small"
+                            style={{ padding: 2 }}
+                            onClick={() =>
+                              handleCopyPrompt(
+                                parsedCheck.description!,
+                                'Copied — paste into the Description field',
+                              )
+                            }
+                          >
+                            <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
+                          </IconButton>
+                        </Box>
+                      )}
+                      {parsedCheck.factRetriever && (
                         <Typography variant="body2">
-                          <strong>Suggested related changes</strong>
+                          <strong>
+                            {parsedCheck.isSuggestedFactRetriever
+                              ? 'Suggested Fact Retriever:'
+                              : 'Fact Retriever:'}
+                          </strong>{' '}
+                          {parsedCheck.factRetriever}
                         </Typography>
-                        {parsedCheck.suggestions.map(s => (
+                      )}
+                      {parsedCheck.category && (
+                        <Typography variant="body2">
+                          <strong>Suggested Category:</strong>{' '}
+                          {parsedCheck.category}
+                        </Typography>
+                      )}
+                      {parsedCheck.maturityTier && (
+                        <Typography variant="body2">
+                          <strong>Suggested Maturity Tier:</strong>{' '}
+                          {parsedCheck.maturityTier}
+                        </Typography>
+                      )}
+                      {parsedCheck.ruleJson && (
+                        <Box>
                           <Box
-                            key={s.field}
                             display="flex"
                             alignItems="center"
                             style={{ gap: 2 }}
                           >
                             <Typography variant="body2">
-                              <strong>{s.field}:</strong>{' '}
-                              {s.from && (
-                                <>
-                                  <s>{s.from}</s> →{' '}
-                                </>
-                              )}
-                              {s.to}
+                              <strong>
+                                Rule (json-rules-engine conditions)
+                              </strong>
                             </Typography>
                             <IconButton
                               size="small"
                               style={{ padding: 2 }}
-                              aria-label={`Copy suggested ${s.field}`}
+                              aria-label="Copy rule"
                               onClick={() =>
                                 handleCopyPrompt(
-                                  s.to,
-                                  `Copied — paste into the ${s.field} field`,
+                                  parsedCheck.ruleJson!,
+                                  'Copied — paste into the Rule field',
                                 )
                               }
                             >
                               <FileCopyOutlinedIcon style={{ fontSize: 14 }} />
                             </IconButton>
                           </Box>
-                        ))}
+                          <Typography
+                            variant="body2"
+                            component="pre"
+                            style={{
+                              fontFamily: 'monospace',
+                              fontSize: 12,
+                              overflowX: 'auto',
+                              margin: 0,
+                            }}
+                          >
+                            {parsedCheck.ruleJson}
+                          </Typography>
+                        </Box>
+                      )}
+                      {parsedCheck.suggestions && (
+                        <Box mt={1}>
+                          <Typography variant="body2">
+                            <strong>Suggested related changes</strong>
+                          </Typography>
+                          {parsedCheck.suggestions.map(s => (
+                            <Box
+                              key={s.field}
+                              display="flex"
+                              alignItems="center"
+                              style={{ gap: 2 }}
+                            >
+                              <Typography variant="body2">
+                                <strong>{s.field}:</strong>{' '}
+                                {s.from && (
+                                  <>
+                                    <s>{s.from}</s> →{' '}
+                                  </>
+                                )}
+                                {s.to}
+                              </Typography>
+                              <IconButton
+                                size="small"
+                                style={{ padding: 2 }}
+                                aria-label={`Copy suggested ${s.field}`}
+                                onClick={() =>
+                                  handleCopyPrompt(
+                                    s.to,
+                                    `Copied — paste into the ${s.field} field`,
+                                  )
+                                }
+                              >
+                                <FileCopyOutlinedIcon
+                                  style={{ fontSize: 14 }}
+                                />
+                              </IconButton>
+                            </Box>
+                          ))}
+                        </Box>
+                      )}
+                      {parsedCheck.trailing && (
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {parsedCheck.trailing}
+                        </ReactMarkdown>
+                      )}
+                    </Box>
+                  );
+                })()}
+                {item.ui && (
+                  <AgentUi
+                    messages={item.ui}
+                    // Only the latest reply can be answered, and not while
+                    // the next one is loading.
+                    disabled={isSending || i !== timeline.length - 1}
+                    superseded={superseded}
+                    onAction={text => sendMessage(text)}
+                    onSaved={handleSaved}
+                    renderMarkdown={text => (
+                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                        {stripEntityTags(text)}
+                      </ReactMarkdown>
+                    )}
+                  />
+                )}
+                {item.confirmation && !hasSaveCard(item.ui) && (
+                  <Box mt={1}>
+                    <ConfirmCard
+                      card={item.confirmation}
+                      onSaved={handleSaved}
+                      superseded={superseded}
+                    />
+                  </Box>
+                )}
+                {item.fixPrompt && (
+                  // Banner sits BETWEEN the summary and the <details>
+                  // expander so the affordance is visible the moment the
+                  // diagnosis lands — a small icon buried under
+                  // "Show details" was easy to miss. Gate strictly on
+                  // backend-supplied fixPrompt: build_failure turns
+                  // without a code-level cause and runtime_debug turns
+                  // with no actionable handoff (empty logs, trace not
+                  // found) intentionally have it unset and the banner
+                  // does not render. Recipient differs by case_type —
+                  // build_failure targets a coding bot, runtime_debug
+                  // targets an AI with the OpenChoreo MCP server +
+                  // kubectl — but the rendering path is the same.
+                  <>
+                    <Box
+                      className={`${classes.fixPromptBanner}${
+                        expandedPrompts.has(i)
+                          ? ` ${classes.fixPromptBannerOpen}`
+                          : ''
+                      }`}
+                    >
+                      <Box className={classes.fixPromptBannerLabel}>
+                        <AndroidOutlinedIcon
+                          className={classes.fixPromptBannerIcon}
+                        />
+                        <Typography
+                          variant="caption"
+                          className={classes.fixPromptBannerText}
+                        >
+                          Prompt for AI Agents
+                        </Typography>
+                      </Box>
+                      <Box className={classes.fixPromptBannerActions}>
+                        <Tooltip
+                          title={
+                            expandedPrompts.has(i)
+                              ? 'Hide prompt'
+                              : 'Show prompt'
+                          }
+                        >
+                          <IconButton
+                            size="small"
+                            onClick={() => toggleExpandPrompt(i)}
+                            aria-label={
+                              expandedPrompts.has(i)
+                                ? 'Hide the generated prompt'
+                                : 'Show the generated prompt'
+                            }
+                            className={classes.fixPromptBannerExpand}
+                          >
+                            {expandedPrompts.has(i) ? (
+                              <ExpandLessIcon fontSize="small" />
+                            ) : (
+                              <ExpandMoreIcon fontSize="small" />
+                            )}
+                          </IconButton>
+                        </Tooltip>
+                        <Button
+                          size="small"
+                          color="primary"
+                          onClick={() => {
+                            void handleCopyPrompt(item.fixPrompt!);
+                          }}
+                          className={classes.fixPromptBannerButton}
+                          aria-label="Copy diagnosis as a prompt for an external AI assistant"
+                        >
+                          Copy
+                        </Button>
+                      </Box>
+                    </Box>
+                    {expandedPrompts.has(i) && (
+                      // Preview lives OUTSIDE the banner so its tinted
+                      // background visually anchors to the banner above
+                      // (same accent, square top corners). Rendered as
+                      // markdown (same renderer as the chat messages) so the
+                      // agent's backticks show as styled inline-code pills
+                      // instead of literally. The Copy button above still
+                      // copies the RAW fix_prompt verbatim — only this
+                      // on-screen preview is prettified.
+                      <Box className={classes.fixPromptPreview}>
+                        <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                          {item.fixPrompt}
+                        </ReactMarkdown>
                       </Box>
                     )}
-                    {parsedCheck.trailing && (
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {parsedCheck.trailing}
-                      </ReactMarkdown>
-                    )}
-                  </Box>
-                );
-              })()}
-              {item.ui && (
-                <AgentUi
-                  messages={item.ui}
-                  // Only the latest reply can be answered, and not while
-                  // the next one is loading.
-                  disabled={isSending || i !== timeline.length - 1}
-                  onAction={text => sendMessage(text)}
-                  onSaved={() => onChecksChanged?.()}
-                  renderMarkdown={text => (
+                  </>
+                )}
+                {details && (
+                  // Affordance label is "Show details" (not "Show
+                  // evidence") because the collapsed block holds BOTH
+                  // ``**Evidence**`` bullets AND a ``**Trace bridge**``
+                  // sentence. Saying "evidence" would also create a
+                  // visual duplicate with the inner section label as
+                  // soon as the user opens it.
+                  <details className={classes.evidenceDetails}>
+                    <summary className={classes.evidenceSummary}>
+                      Show details
+                    </summary>
                     <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                      {stripEntityTags(text)}
+                      {details}
                     </ReactMarkdown>
-                  )}
-                />
-              )}
-              {item.confirmation && !hasSaveCard(item.ui) && (
-                <Box mt={1}>
-                  <ConfirmCard
-                    card={item.confirmation}
-                    onSaved={() => onChecksChanged?.()}
-                  />
-                </Box>
-              )}
-              {item.fixPrompt && (
-                // Banner sits BETWEEN the summary and the <details>
-                // expander so the affordance is visible the moment the
-                // diagnosis lands — a small icon buried under
-                // "Show details" was easy to miss. Gate strictly on
-                // backend-supplied fixPrompt: build_failure turns
-                // without a code-level cause and runtime_debug turns
-                // with no actionable handoff (empty logs, trace not
-                // found) intentionally have it unset and the banner
-                // does not render. Recipient differs by case_type —
-                // build_failure targets a coding bot, runtime_debug
-                // targets an AI with the OpenChoreo MCP server +
-                // kubectl — but the rendering path is the same.
-                <>
-                  <Box
-                    className={`${classes.fixPromptBanner}${
-                      expandedPrompts.has(i)
-                        ? ` ${classes.fixPromptBannerOpen}`
-                        : ''
-                    }`}
-                  >
-                    <Box className={classes.fixPromptBannerLabel}>
-                      <AndroidOutlinedIcon
-                        className={classes.fixPromptBannerIcon}
-                      />
-                      <Typography
-                        variant="caption"
-                        className={classes.fixPromptBannerText}
-                      >
-                        Prompt for AI Agents
-                      </Typography>
-                    </Box>
-                    <Box className={classes.fixPromptBannerActions}>
-                      <Tooltip
-                        title={
-                          expandedPrompts.has(i) ? 'Hide prompt' : 'Show prompt'
-                        }
-                      >
-                        <IconButton
-                          size="small"
-                          onClick={() => toggleExpandPrompt(i)}
-                          aria-label={
-                            expandedPrompts.has(i)
-                              ? 'Hide the generated prompt'
-                              : 'Show the generated prompt'
-                          }
-                          className={classes.fixPromptBannerExpand}
-                        >
-                          {expandedPrompts.has(i) ? (
-                            <ExpandLessIcon fontSize="small" />
-                          ) : (
-                            <ExpandMoreIcon fontSize="small" />
-                          )}
-                        </IconButton>
-                      </Tooltip>
-                      <Button
-                        size="small"
-                        color="primary"
-                        onClick={() => {
-                          void handleCopyPrompt(item.fixPrompt!);
-                        }}
-                        className={classes.fixPromptBannerButton}
-                        aria-label="Copy diagnosis as a prompt for an external AI assistant"
-                      >
-                        Copy
-                      </Button>
-                    </Box>
-                  </Box>
-                  {expandedPrompts.has(i) && (
-                    // Preview lives OUTSIDE the banner so its tinted
-                    // background visually anchors to the banner above
-                    // (same accent, square top corners). Rendered as
-                    // markdown (same renderer as the chat messages) so the
-                    // agent's backticks show as styled inline-code pills
-                    // instead of literally. The Copy button above still
-                    // copies the RAW fix_prompt verbatim — only this
-                    // on-screen preview is prettified.
-                    <Box className={classes.fixPromptPreview}>
-                      <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                        {item.fixPrompt}
-                      </ReactMarkdown>
-                    </Box>
-                  )}
-                </>
-              )}
-              {details && (
-                // Affordance label is "Show details" (not "Show
-                // evidence") because the collapsed block holds BOTH
-                // ``**Evidence**`` bullets AND a ``**Trace bridge**``
-                // sentence. Saying "evidence" would also create a
-                // visual duplicate with the inner section label as
-                // soon as the user opens it.
-                <details className={classes.evidenceDetails}>
-                  <summary className={classes.evidenceSummary}>
-                    Show details
-                  </summary>
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>
-                    {details}
-                  </ReactMarkdown>
-                </details>
-              )}
-            </Box>
-          );
-        })}
+                  </details>
+                )}
+              </Box>
+            );
+          })}
+        </ConfirmCardTestPicker.Provider>
 
         {streaming && (
           <Box className={`${classes.message} ${classes.assistant}`}>

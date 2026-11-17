@@ -3,7 +3,7 @@ import type {
   ConfirmationRequired,
   ConfirmResult,
 } from '../../api/PortalAssistantApi';
-import { ConfirmCard } from './ConfirmCard';
+import { ConfirmCard, ConfirmCardTestPicker } from './ConfirmCard';
 
 // Hoisted spy — see InvestigateLogButton.test.tsx for the rationale.
 const holder: { confirmChange: jest.Mock } = { confirmChange: jest.fn() };
@@ -137,9 +137,87 @@ describe('ConfirmCard', () => {
     expect(screen.getByRole('status')).toHaveTextContent(
       'Saved and published.',
     );
-    expect(onSaved).toHaveBeenCalledWith(saved());
+    // With the check as saved, renamed since the suggested text was applied.
+    expect(onSaved).toHaveBeenCalledWith(saved(), {
+      checkId: 'c1',
+      kind: 'update',
+      name: 'At least 2 approvals',
+      description: undefined,
+      rule: edit.new_rule,
+      factIds: undefined,
+      appliesTo: undefined,
+      status: 'published',
+      wasPublished: false,
+    });
     // One save per card.
     expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
+  });
+
+  it('passes on a new check as saved, keeping its name when no text is applied', async () => {
+    holder.confirmChange = jest
+      .fn()
+      .mockResolvedValue(saved({ check_id: 'new-1', status: 'draft' }));
+    const onSaved = jest.fn();
+    render(<ConfirmCard card={newCheck} onSaved={onSaved} />);
+
+    await click('Save as draft');
+
+    expect(onSaved.mock.calls[0][1]).toMatchObject({
+      checkId: 'new-1',
+      kind: 'create',
+      name: 'Repo not archived',
+      description: 'Fails if the repository is archived',
+      factIds: ['githubRepositoryFactRetriever'],
+      status: 'draft',
+      wasPublished: false,
+    });
+  });
+
+  it('offers a test on a component while it can be saved', async () => {
+    const picker = jest.fn(() => <div>component picker</div>);
+    render(
+      <ConfirmCardTestPicker.Provider value={picker}>
+        <ConfirmCard card={newCheck} />
+      </ConfirmCardTestPicker.Provider>,
+    );
+
+    expect(
+      screen.getByText(
+        "Not sure it's right? Test it on a component before you save.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText('component picker')).toBeInTheDocument();
+    expect(picker).toHaveBeenCalledWith(newCheck);
+
+    await click('Save as draft');
+
+    expect(screen.queryByText('component picker')).toBeNull();
+  });
+
+  it('offers no test without a picker, or for a rule that is not valid', () => {
+    const { rerender } = render(<ConfirmCard card={newCheck} />);
+    expect(screen.queryByText(/Test it on a component/)).toBeNull();
+
+    rerender(
+      <ConfirmCardTestPicker.Provider value={() => <div>component picker</div>}>
+        <ConfirmCard card={{ ...newCheck, valid: false }} />
+      </ConfirmCardTestPicker.Provider>,
+    );
+    expect(screen.queryByText('component picker')).toBeNull();
+  });
+
+  it('can not be saved once a newer card replaced it', () => {
+    render(
+      <ConfirmCardTestPicker.Provider value={() => <div>component picker</div>}>
+        <ConfirmCard card={newCheck} superseded />
+      </ConfirmCardTestPicker.Provider>,
+    );
+
+    expect(
+      screen.getByText('A newer version of this check is below.'),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
+    expect(screen.queryByText('component picker')).toBeNull();
   });
 
   it('leaves the texts as they are when the box is unticked', async () => {
@@ -283,8 +361,7 @@ describe('ConfirmCard', () => {
   });
 
   it('shows number warnings above the buttons without blocking them', async () => {
-    const warning =
-      'The rule uses 1, but the suggested Name says 2.';
+    const warning = 'The rule uses 1, but the suggested Name says 2.';
     render(<ConfirmCard card={{ ...edit, warnings: [warning] }} />);
 
     expect(

@@ -37,16 +37,29 @@ const holder: {
 
 // ``mock`` prefix: jest lets the hoisted factory below refer to it.
 const mockConfirmChange = jest.fn();
+const mockQueryEntities = jest.fn();
+// One object for every API, the assistant's and the catalog's, and the same
+// instance on every render like the real useApi: the component picker
+// searches again whenever its API changes.
+const mockApi = {
+  streamChat: (...args: Parameters<typeof holder.streamChat>) =>
+    holder.streamChat(...args),
+  warmup: () => holder.warmup(),
+  confirmChange: (...args: unknown[]) => mockConfirmChange(...args),
+  queryEntities: (...args: unknown[]) => mockQueryEntities(...args),
+};
 
 jest.mock('@backstage/core-plugin-api', () => ({
   // PortalAssistantApi.ts calls createApiRef at module load — keep a real-ish
   // stub so the import doesn't blow up during test setup.
   createApiRef: (config: { id: string }) => ({ id: config.id }),
-  useApi: () => ({
-    streamChat: holder.streamChat,
-    warmup: holder.warmup,
-    confirmChange: (...args: unknown[]) => mockConfirmChange(...args),
-  }),
+  useApi: () => mockApi,
+}));
+
+// The real package needs the rest of core-plugin-api; the picker only
+// needs the catalog's API ref.
+jest.mock('@backstage/plugin-catalog-react', () => ({
+  catalogApiRef: { id: 'plugin.catalog.service' },
 }));
 
 jest.mock('react-router-dom', () => ({
@@ -106,6 +119,15 @@ beforeEach(() => {
   holder.resolveStream = null;
   holder.lastRequest = null;
   holder.warmup = jest.fn().mockResolvedValue(undefined);
+  mockQueryEntities.mockResolvedValue({
+    items: [
+      {
+        apiVersion: 'backstage.io/v1alpha1',
+        kind: 'Component',
+        metadata: { name: 'order-api', namespace: 'default' },
+      },
+    ],
+  });
   holder.streamChat = jest
     .fn<Promise<void>, [StreamRequest, (event: StreamEvent) => void]>()
     .mockImplementation((req, onEvent) => {
@@ -934,6 +956,183 @@ describe('AssistantChatDrawer confirm card', () => {
     await finishStream();
 
     expect(screen.queryByRole('group', { name: /Save changes/ })).toBeNull();
+  });
+});
+
+describe('AssistantChatDrawer after a save', () => {
+  const rule = JSON.stringify({
+    all: [{ fact: 'githubIsArchived', operator: 'equal', value: false }],
+  });
+  const draft = (token: string) =>
+    ({
+      type: 'confirmation_required',
+      token,
+      kind: 'create',
+      check_name: 'Repo not archived',
+      description: 'Fails if the repository is archived',
+      fact_ids: ['githubRepositoryFactRetriever'],
+      applies_to: ['component'],
+      new_rule: rule,
+      valid: true,
+      problems: [],
+    } as StreamEvent);
+
+  async function draftTurn(text: string, token: string) {
+    sendMessage(text);
+    await fireStreamEvent(draft(token));
+    await fireStreamEvent({
+      type: 'done',
+      message: 'Name: Repo not archived',
+    } as StreamEvent);
+    await finishStream();
+  }
+
+  async function pickAndTest(within_: HTMLElement) {
+    await act(async () => {
+      fireEvent.mouseDown(
+        within(within_).getByRole('textbox', { name: 'Component to test on' }),
+      );
+    });
+    const option = await screen.findByRole('option', { name: /order-api/ });
+    await act(async () => {
+      fireEvent.click(option);
+    });
+    await act(async () => {
+      fireEvent.click(within(within_).getByRole('button', { name: 'Test' }));
+    });
+  }
+
+  beforeEach(() => {
+    mockConfirmChange.mockResolvedValue({
+      check_id: 'new-1',
+      status: 'draft',
+      message: 'Saved as a draft.',
+    });
+  });
+
+  it('offers to test the saved check and carries on with it', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await draftTurn('Repos must not be archived', 't1');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    });
+
+    const next = screen.getByRole('group', { name: 'Saved as a draft' });
+    expect(within(next).getByText('Repo not archived')).toBeInTheDocument();
+    expect(
+      within(next).getByText(/doesn't change any scores until you publish/),
+    ).toBeInTheDocument();
+    // The welcome stays the one the chat opened with.
+    expect(
+      screen.getByRole('group', { name: 'I can help you write checks' }),
+    ).toBeInTheDocument();
+    expect(mockQueryEntities).toHaveBeenCalledWith(
+      expect.objectContaining({ filter: { kind: ['component'] } }),
+    );
+
+    await pickAndTest(next);
+
+    // The full ref, and the follow-up is never sent to the agent.
+    expect(holder.lastRequest?.messages).toEqual([
+      { role: 'user', content: 'Repos must not be archived' },
+      { role: 'assistant', content: 'Name: Repo not archived' },
+      { role: 'user', content: 'Test it on component:default/order-api' },
+    ]);
+    // The chat is now about the saved check, so the agent only tests it.
+    expect(holder.lastRequest?.scope).toMatchObject({
+      caseType: 'check_authoring',
+      checkId: 'new-1',
+      checkName: 'Repo not archived',
+      checkDescription: 'Fails if the repository is archived',
+      currentRule: rule,
+      selectedFactIds: ['githubRepositoryFactRetriever'],
+    });
+  });
+
+  it('tests a draft from its save card before it is saved', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await draftTurn('Repos must not be archived', 't1');
+
+    await pickAndTest(
+      screen.getByRole('group', { name: 'Create check Repo not archived' }),
+    );
+
+    expect(holder.lastRequest?.messages.at(-1)).toEqual({
+      role: 'user',
+      content: 'Test it on component:default/order-api',
+    });
+    // Not saved: still a new check.
+    expect(holder.lastRequest?.scope?.checkId).toBeUndefined();
+  });
+
+  it('turns an unsaved card off when a newer one arrives', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await draftTurn('Repos must not be archived', 't1');
+    await draftTurn('Test it on component:default/order-api', 't2');
+
+    expect(
+      screen.getAllByText('A newer version of this check is below.'),
+    ).toHaveLength(1);
+    expect(
+      screen.getAllByRole('button', { name: 'Save as draft' }),
+    ).toHaveLength(1);
+  });
+
+  it('starts over as a new check after Clear', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await draftTurn('Repos must not be archived', 't1');
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+    sendMessage('Another check');
+
+    expect(holder.lastRequest?.scope?.checkId).toBeUndefined();
+    expect(
+      screen.queryByRole('group', { name: 'Saved as a draft' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('shows no follow-up when the save fails', async () => {
+    mockConfirmChange.mockRejectedValue(new Error('Not allowed'));
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await draftTurn('Repos must not be archived', 't1');
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    });
+
+    expect(screen.getByRole('alert')).toHaveTextContent('Not allowed');
+    expect(
+      screen.queryByRole('group', { name: 'Saved as a draft' }),
+    ).not.toBeInTheDocument();
   });
 });
 

@@ -3,8 +3,9 @@ import Box from '@material-ui/core/Box';
 import { A2uiSurface } from '@a2ui/react';
 import { MessageProcessor } from '@a2ui/web_core/v1_0';
 import type { ConfirmResult } from '../../api/PortalAssistantApi';
+import type { SavedCheck } from '../ConfirmCard/ConfirmCard';
 import { AgentUiDisabled, agentUiCatalog } from './catalog';
-import { AgentUiMarkdown, AgentUiSaved } from './context';
+import { AgentUiMarkdown, AgentUiSaved, AgentUiSuperseded } from './context';
 
 /**
  * Renders the A2UI messages the agent sent with a reply (an `a2ui` stream
@@ -16,6 +17,7 @@ import { AgentUiMarkdown, AgentUiSaved } from './context';
 export const AgentUi = ({
   messages,
   disabled = false,
+  superseded = false,
   onAction,
   onSaved,
   renderMarkdown,
@@ -23,9 +25,11 @@ export const AgentUi = ({
   messages: unknown[];
   /** Old questions and replies still loading can't be answered. */
   disabled?: boolean;
+  /** A newer save card came after this one: it can't be saved. */
+  superseded?: boolean;
   onAction: (userMessage: string) => void;
-  /** Called after a save card saved a check. */
-  onSaved?: (result: ConfirmResult) => void;
+  /** Called after a save card saved a check, with the check as saved. */
+  onSaved?: (result: ConfirmResult, saved: SavedCheck) => void;
   /** Renders a reply's Markdown in a message card, like the chat does. */
   renderMarkdown?: (text: string) => ReactNode;
 }) => {
@@ -54,13 +58,15 @@ export const AgentUi = ({
   return (
     <AgentUiMarkdown.Provider value={renderMarkdown}>
       <AgentUiSaved.Provider value={onSaved}>
-        <AgentUiDisabled.Provider value={disabled}>
-          <Box mt={1} data-testid="agent-ui">
-            {surfaces.map(surface => (
-              <A2uiSurface key={surface.id} surface={surface as any} />
-            ))}
-          </Box>
-        </AgentUiDisabled.Provider>
+        <AgentUiSuperseded.Provider value={superseded}>
+          <AgentUiDisabled.Provider value={disabled}>
+            <Box mt={1} data-testid="agent-ui">
+              {surfaces.map(surface => (
+                <A2uiSurface key={surface.id} surface={surface as any} />
+              ))}
+            </Box>
+          </AgentUiDisabled.Provider>
+        </AgentUiSuperseded.Provider>
       </AgentUiSaved.Provider>
     </AgentUiMarkdown.Provider>
   );
