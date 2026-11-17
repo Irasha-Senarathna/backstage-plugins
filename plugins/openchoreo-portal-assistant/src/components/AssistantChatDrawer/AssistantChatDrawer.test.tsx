@@ -1,6 +1,11 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { AssistantChatDrawer } from './AssistantChatDrawer';
 import type { StreamEvent } from '../../api/PortalAssistantApi';
+import {
+  changeCards,
+  messageCards,
+  saveCards,
+} from '../AgentUi/changeCards.fixture';
 
 // Hoisted spies — see InvestigateLogButton.test.tsx for the rationale.
 // Jest hoists jest.mock above imports, so factories cannot close over
@@ -481,6 +486,84 @@ describe('AssistantChatDrawer scope plumbing', () => {
   });
 });
 
+describe('AssistantChatDrawer check_authoring empty state', () => {
+  it('shows check authoring chips for a new check instead of the generic ones', () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    expect(
+      screen.getByText(/Scorecards checks are rules that every component/),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Which facts can I use?')).toBeInTheDocument();
+    expect(
+      screen.getByText('Help me write a security check'),
+    ).toBeInTheDocument();
+    expect(screen.getByText('Help me choose a check')).toBeInTheDocument();
+    expect(screen.queryByText('List my components')).not.toBeInTheDocument();
+  });
+
+  it('names the open check and shows edit chips when editing', () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{
+          caseType: 'check_authoring',
+          checkId: 'abc-123',
+          checkName: 'Repo must be private',
+        }}
+      />,
+    );
+
+    expect(screen.getByText('Repo must be private')).toBeInTheDocument();
+    expect(
+      screen.getByText('Explain what this check tests'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('How do I test this check on a component?'),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Make this check stricter for security'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Help me write a security check'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('sends a clicked chip as the user turn and then hides the chips', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByText('Which facts can I use?'));
+    });
+
+    expect(holder.lastRequest?.messages).toEqual([
+      { role: 'user', content: 'Which facts can I use?' },
+    ]);
+    expect(holder.lastRequest?.scope?.caseType).toBe('check_authoring');
+    expect(
+      screen.queryByText('Help me write a security check'),
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps the generic chips when there is no case type', () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+
+    expect(screen.getByText('List my components')).toBeInTheDocument();
+    expect(
+      screen.queryByText('Help me write a security check'),
+    ).not.toBeInTheDocument();
+  });
+});
+
 describe('AssistantChatDrawer check_authoring replies', () => {
   it('keeps the text around the rule in an edit-check reply (no "Name:" line)', async () => {
     render(
@@ -938,5 +1021,135 @@ describe('AssistantChatDrawer answer buttons', () => {
       screen.getByRole('button', { name: 'Yes, change it' }),
     ).toBeDisabled();
     expect(screen.getByRole('button', { name: 'No' })).toBeDisabled();
+  });
+});
+
+describe('AssistantChatDrawer message card', () => {
+  it('shows any other check authoring reply once, inside the card', async () => {
+    const reply = messageCards.answer.createSurface.components[0]
+      .text as string;
+    render(<AssistantChatDrawer {...baseProps} />);
+    sendMessage('what does this check do?');
+    await fireStreamEvent({
+      type: 'a2ui',
+      messages: [messageCards.answer],
+    } as StreamEvent);
+    await fireStreamEvent({ type: 'done', message: reply } as StreamEvent);
+    await finishStream();
+
+    const card = await screen.findByRole('group', { name: 'Reply' });
+    const shown = screen.getAllByText(/This check passes when/);
+    expect(shown).toHaveLength(1);
+    expect(shown[0].closest('[role="group"]')).toBe(card);
+  });
+});
+
+describe('AssistantChatDrawer change card', () => {
+  it('shows the card in place of the reply text', async () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+    sendMessage('make it 3');
+    await fireStreamEvent({
+      type: 'a2ui',
+      messages: [changeCards.one],
+    } as StreamEvent);
+    await fireStreamEvent({
+      type: 'done',
+      message: [
+        '**Current rule:** `githubRequiredApprovingReviewCount` `greaterThanInclusive` `2` — 2 or more',
+        '',
+        '**What I understood:** You want to raise the required approving reviews from 2 to 3.',
+        '',
+        '**Proposed rule:** `githubRequiredApprovingReviewCount` `greaterThanInclusive` `3` — 3 or more',
+        '',
+        'Shall I change it to that?',
+      ].join('\n'),
+    } as StreamEvent);
+    await finishStream();
+
+    const card = await screen.findByRole('group', { name: 'Proposed change' });
+    // The sentence shows once, inside the card.
+    expect(
+      screen
+        .getByText(
+          'You want to raise the required approving reviews from 2 to 3.',
+        )
+        .closest('[role="group"]'),
+    ).toBe(card);
+    expect(screen.queryByText(/greaterThanInclusive/)).toBeNull();
+    expect(screen.queryByText(/Shall I change it/)).toBeNull();
+  });
+
+  it('sends the full reply, not just the card, back to the agent', async () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+    sendMessage('make it 3');
+    await fireStreamEvent({
+      type: 'a2ui',
+      messages: [changeCards.one],
+    } as StreamEvent);
+    await fireStreamEvent({
+      type: 'done',
+      message: '**Proposed rule:** `a` `equal` `true`',
+    } as StreamEvent);
+    await finishStream();
+
+    await act(async () => {
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Yes, change it' }),
+      );
+    });
+
+    expect(holder.lastRequest?.messages.slice(-2)).toEqual([
+      { role: 'assistant', content: '**Proposed rule:** `a` `equal` `true`' },
+      { role: 'user', content: 'yes' },
+    ]);
+  });
+});
+
+describe('AssistantChatDrawer save card', () => {
+  it('shows the A2UI save card once, in place of the confirm card, and saves with it', async () => {
+    mockConfirmChange.mockResolvedValue({
+      check_id: 'c1',
+      status: 'published',
+      message: 'Saved and kept published.',
+    });
+    const onChecksChanged = jest.fn();
+    render(
+      <AssistantChatDrawer {...baseProps} onChecksChanged={onChecksChanged} />,
+    );
+    sendMessage('yes');
+    const { createSurface } = saveCards.edit;
+    const card = createSurface.components[0].card as Record<string, unknown>;
+    await fireStreamEvent({
+      type: 'confirmation_required',
+      ...card,
+    } as StreamEvent);
+    await fireStreamEvent({
+      type: 'a2ui',
+      messages: [saveCards.edit],
+    } as StreamEvent);
+    await fireStreamEvent({
+      type: 'done',
+      message: 'Edited rule: …',
+    } as StreamEvent);
+    await finishStream();
+
+    const groups = await screen.findAllByRole('group', { name: /^Save check/ });
+    expect(groups).toHaveLength(1);
+    expect(screen.getByText('Change')).toBeInTheDocument();
+    // The card shows the change: the reply's text isn't repeated above it.
+    expect(screen.queryByText('Edited rule: …')).toBeNull();
+
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Save and keep published' }),
+      );
+    });
+
+    expect(mockConfirmChange).toHaveBeenCalledWith(
+      'signed-token',
+      'published',
+      true,
+    );
+    expect(onChecksChanged).toHaveBeenCalledTimes(1);
   });
 });

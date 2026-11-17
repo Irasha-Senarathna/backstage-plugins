@@ -1,4 +1,4 @@
-import { createContext, Fragment, useContext } from 'react';
+import { Fragment, useContext } from 'react';
 import Box from '@material-ui/core/Box';
 import Button from '@material-ui/core/Button';
 import Typography from '@material-ui/core/Typography';
@@ -7,16 +7,30 @@ import {
   type ReactComponentImplementation,
 } from '@a2ui/react';
 import { ButtonApi, Catalog, RowApi, TextApi } from '@a2ui/web_core/v1_0';
+import { AskCard, AskField, AskOption, ValueEditor } from './AskCard';
+import { ChangeCard, ChangeRow, OptionTile, RuleLine } from './ChangeCard';
+import { MessageCard } from './MessageCard';
+import { NoticeCard, PickChip, PickRow } from './NoticeCard';
+import { ReplyCard, ReplyLine, ReplySection } from './ReplyCard';
+import { SaveCard } from './SaveCard';
+import { TestCard } from './TestCard';
+import { useButtonStyles } from './cardStyles';
+import { AgentUiDisabled } from './context';
 
 /**
  * The catalog the agent names on its surfaces (`createSurface.catalogId`):
- * A2UI's basic Row / Text / Button APIs, drawn with the portal's Material UI
- * components so they look like the rest of the drawer.
+ * A2UI's basic Row / Text / Button APIs plus the agent's cards — the
+ * ChangeCard of a check edit question, the AskCard of an edit reply that
+ * asks instead of proposing, the SaveCard of a check change, the
+ * NoticeCard of a reply that drafts no rule, the TestCard of a dry-run, the
+ * ReplyCard the model fills for its other replies and the MessageCard when
+ * it doesn't — drawn with
+ * the portal's Material UI components so they look like the rest of the
+ * drawer.
  */
 export const AGENT_UI_CATALOG_ID = 'openchoreo.dev:portal-assistant/v1';
 
-/** True when the surface's buttons must not be clicked (an old question). */
-export const AgentUiDisabled = createContext(false);
+export { AgentUiDisabled } from './context';
 
 const Row = createComponentImplementation(RowApi, ({ props, buildChild }) => (
   <Box display="flex" flexWrap="wrap" style={{ gap: 8 }}>
@@ -29,7 +43,7 @@ const Row = createComponentImplementation(RowApi, ({ props, buildChild }) => (
 ));
 
 const Text = createComponentImplementation(TextApi, ({ props }) => (
-  <Typography variant="body2" component="span">
+  <Typography variant="body2" component="span" color="inherit">
     {String(props.text ?? '')}
   </Typography>
 ));
@@ -37,12 +51,21 @@ const Text = createComponentImplementation(TextApi, ({ props }) => (
 const AgentButton = createComponentImplementation(
   ButtonApi,
   ({ props, buildChild }) => {
+    const classes = useButtonStyles();
     const disabled = useContext(AgentUiDisabled);
+    const kind =
+      props.variant === 'primary' || props.variant === 'borderless'
+        ? props.variant
+        : 'outlined';
     return (
       <Button
         size="small"
-        color="primary"
-        variant={props.variant === 'primary' ? 'contained' : 'outlined'}
+        className={`${classes.button} ${classes[kind]}`}
+        variant={
+          { primary: 'contained', borderless: 'text', outlined: 'outlined' }[
+            kind
+          ] as 'contained' | 'text' | 'outlined'
+        }
         disabled={disabled}
         onClick={() => props.action?.()}
       >
@@ -53,4 +76,25 @@ const AgentButton = createComponentImplementation(
 );
 
 export const agentUiCatalog: Catalog<ReactComponentImplementation> =
-  new Catalog(AGENT_UI_CATALOG_ID, '1.0', [Row, Text, AgentButton]);
+  new Catalog(AGENT_UI_CATALOG_ID, '1.0', [
+    Row,
+    Text,
+    AgentButton,
+    ChangeCard,
+    RuleLine,
+    ChangeRow,
+    OptionTile,
+    AskCard,
+    ValueEditor,
+    AskOption,
+    AskField,
+    SaveCard,
+    NoticeCard,
+    PickRow,
+    PickChip,
+    ReplyCard,
+    ReplySection,
+    ReplyLine,
+    TestCard,
+    MessageCard,
+  ]);

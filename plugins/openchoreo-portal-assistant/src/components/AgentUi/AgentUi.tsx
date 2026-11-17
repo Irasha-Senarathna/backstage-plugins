@@ -1,8 +1,10 @@
-import { useMemo, useRef } from 'react';
+import { useMemo, useRef, type ReactNode } from 'react';
 import Box from '@material-ui/core/Box';
 import { A2uiSurface } from '@a2ui/react';
 import { MessageProcessor } from '@a2ui/web_core/v1_0';
+import type { ConfirmResult } from '../../api/PortalAssistantApi';
 import { AgentUiDisabled, agentUiCatalog } from './catalog';
+import { AgentUiMarkdown, AgentUiSaved } from './context';
 
 /**
  * Renders the A2UI messages the agent sent with a reply (an `a2ui` stream
@@ -15,11 +17,17 @@ export const AgentUi = ({
   messages,
   disabled = false,
   onAction,
+  onSaved,
+  renderMarkdown,
 }: {
   messages: unknown[];
   /** Old questions and replies still loading can't be answered. */
   disabled?: boolean;
   onAction: (userMessage: string) => void;
+  /** Called after a save card saved a check. */
+  onSaved?: (result: ConfirmResult) => void;
+  /** Renders a reply's Markdown in a message card, like the chat does. */
+  renderMarkdown?: (text: string) => ReactNode;
 }) => {
   // The processor is built once per payload; these keep its handler current.
   const latest = useRef({ disabled, onAction });
@@ -44,12 +52,51 @@ export const AgentUi = ({
 
   if (surfaces.length === 0) return null;
   return (
-    <AgentUiDisabled.Provider value={disabled}>
-      <Box mt={1} data-testid="agent-ui">
-        {surfaces.map(surface => (
-          <A2uiSurface key={surface.id} surface={surface as any} />
-        ))}
-      </Box>
-    </AgentUiDisabled.Provider>
+    <AgentUiMarkdown.Provider value={renderMarkdown}>
+      <AgentUiSaved.Provider value={onSaved}>
+        <AgentUiDisabled.Provider value={disabled}>
+          <Box mt={1} data-testid="agent-ui">
+            {surfaces.map(surface => (
+              <A2uiSurface key={surface.id} surface={surface as any} />
+            ))}
+          </Box>
+        </AgentUiDisabled.Provider>
+      </AgentUiSaved.Provider>
+    </AgentUiMarkdown.Provider>
   );
 };
+
+const hasComponent = (messages: unknown[] | undefined, name: string) =>
+  (messages ?? []).some(message =>
+    (
+      message as { createSurface?: { components?: { component?: string }[] } }
+    )?.createSurface?.components?.some(c => c?.component === name),
+  );
+
+/**
+ * Whether the agent sent a card that replaces the reply's text: a change
+ * card (the reply's sentence and the rules in plain words), an ask card (an
+ * edit reply that asks instead of proposing), a notice card (a reply that
+ * drafts no rule), a test card (a dry-run's result), a reply card (one the
+ * model filled for its other
+ * replies), a message card (the reply's text in a card when it didn't) or
+ * a save card (the drafted check, with the reply's own words). The drawer shows the card instead of the text; the full reply
+ * stays in the chat history for the agent.
+ */
+export const hasReplyCard = (messages: unknown[] | undefined) =>
+  [
+    'ChangeCard',
+    'AskCard',
+    'NoticeCard',
+    'TestCard',
+    'ReplyCard',
+    'MessageCard',
+    'SaveCard',
+  ].some(name => hasComponent(messages, name));
+
+/**
+ * Whether the agent sent the confirm card as an A2UI save card: the drawer
+ * then shows that one instead of drawing the `confirmation_required` event.
+ */
+export const hasSaveCard = (messages: unknown[] | undefined) =>
+  hasComponent(messages, 'SaveCard');

@@ -10382,6 +10382,7 @@ __metadata:
     react-markdown: "npm:^9.0.1"
     remark-gfm: "npm:^4.0.1"
     remend: "npm:^1.0.0"
+    zod: "npm:^3.25.76"
   peerDependencies:
     "@openchoreo/backstage-plugin": ^1.4.0-m.2
     react: 18.0.0

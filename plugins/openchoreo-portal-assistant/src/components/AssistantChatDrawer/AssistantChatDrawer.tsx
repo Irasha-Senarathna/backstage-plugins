@@ -32,7 +32,7 @@ import {
   type StreamEvent,
 } from '../../api/PortalAssistantApi';
 import type { PinnedContext } from '../AssistantContext/AssistantDrawerContext';
-import { AgentUi } from '../AgentUi/AgentUi';
+import { AgentUi, hasReplyCard, hasSaveCard } from '../AgentUi/AgentUi';
 import { ConfirmCard } from '../ConfirmCard/ConfirmCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
@@ -762,6 +762,27 @@ export const AssistantChatDrawer = ({
                     </>
                   );
                 }
+                if (scope.caseType === 'check_authoring') {
+                  // ``checkId`` is only set by "Edit with AI" — see
+                  // AskPortalAssistantButton's editingScope.
+                  if (scope.checkId) {
+                    return (
+                      <>
+                        Ask about or change{' '}
+                        <em>{scope.checkName ?? 'this check'}</em> — what it
+                        tests, how to test it.
+                      </>
+                    );
+                  }
+                  return (
+                    <>
+                      Scorecards checks are rules that every component is tested
+                      against, like “the default branch must be protected”. Each
+                      component's results show on its scorecard. Tell me what
+                      you'd like to check, or start with one of these:
+                    </>
+                  );
+                }
                 return (
                   <>
                     Ask anything about your platform — components, projects,
@@ -822,6 +843,21 @@ export const AssistantChatDrawer = ({
                       message: 'When did this start?',
                     },
                   ];
+                } else if (scope.caseType === 'check_authoring') {
+                  // Same split as the welcome copy above: chips about the
+                  // open check when editing, starter prompts otherwise.
+                  const prompts = scope.checkId
+                    ? [
+                        'Explain what this check tests',
+                        'How do I test this check on a component?',
+                        'Make this check stricter for security',
+                      ]
+                    : [
+                        'Which facts can I use?',
+                        'Help me write a security check',
+                        'Help me choose a check',
+                      ];
+                  chips = prompts.map(p => ({ label: p, message: p }));
                 } else {
                   chips = [
                     {
@@ -891,6 +927,9 @@ export const AssistantChatDrawer = ({
               className={`${classes.message} ${classes.assistant}`}
             >
               {(() => {
+                // A change card carries the reply's sentence and the rules
+                // in plain words: it replaces the reply's text.
+                if (hasReplyCard(item.ui)) return null;
                 const parsedCheck =
                   scope.caseType === 'check_authoring'
                     ? extractCheckSections(normalised)
@@ -1088,13 +1127,21 @@ export const AssistantChatDrawer = ({
                   // the next one is loading.
                   disabled={isSending || i !== timeline.length - 1}
                   onAction={text => sendMessage(text)}
+                  onSaved={() => onChecksChanged?.()}
+                  renderMarkdown={text => (
+                    <ReactMarkdown remarkPlugins={[remarkGfm]}>
+                      {stripEntityTags(text)}
+                    </ReactMarkdown>
+                  )}
                 />
               )}
-              {item.confirmation && (
-                <ConfirmCard
-                  card={item.confirmation}
-                  onSaved={() => onChecksChanged?.()}
-                />
+              {item.confirmation && !hasSaveCard(item.ui) && (
+                <Box mt={1}>
+                  <ConfirmCard
+                    card={item.confirmation}
+                    onSaved={() => onChecksChanged?.()}
+                  />
+                </Box>
               )}
               {item.fixPrompt && (
                 // Banner sits BETWEEN the summary and the <details>

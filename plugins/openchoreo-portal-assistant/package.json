@@ -67,7 +67,8 @@
     "@openchoreo/backstage-plugin-tech-insights-scorecards": "workspace:^",
     "react-markdown": "^9.0.1",
     "remark-gfm": "^4.0.1",
-    "remend": "^1.0.0"
+    "remend": "^1.0.0",
+    "zod": "^3.25.76"
   },
   "peerDependencies": {
     "@openchoreo/backstage-plugin": "^1.4.0-m.2",
