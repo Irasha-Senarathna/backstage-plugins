@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import Box from '@material-ui/core/Box';
 import Typography from '@material-ui/core/Typography';
 import { makeStyles } from '@material-ui/core/styles';
@@ -135,19 +136,28 @@ export const ReplySection = createComponentImplementation(
   },
 );
 
+/** A ReplyLine outside A2UI, e.g. in the live progress card. */
+export const LineView = ({
+  label,
+  value,
+}: {
+  label: ReactNode;
+  value: ReactNode;
+}) => {
+  const classes = useStyles();
+  return (
+    <Box className={classes.line}>
+      <Typography variant="body2" className={classes.label}>
+        {label}
+      </Typography>
+      <Typography variant="body2" className={classes.value}>
+        {value}
+      </Typography>
+    </Box>
+  );
+};
+
 export const ReplyLine = createComponentImplementation(
   ReplyLineApi,
-  ({ props }) => {
-    const classes = useStyles();
-    return (
-      <Box className={classes.line}>
-        <Typography variant="body2" className={classes.label}>
-          {props.label}
-        </Typography>
-        <Typography variant="body2" className={classes.value}>
-          {props.value}
-        </Typography>
-      </Box>
-    );
-  },
+  ({ props }) => <LineView label={props.label} value={props.value} />,
 );

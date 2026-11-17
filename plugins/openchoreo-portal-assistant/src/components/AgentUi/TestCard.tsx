@@ -30,7 +30,8 @@ export const TestCardApi = {
 
 const useStyles = makeStyles(theme => ({
   head: { gridTemplateColumns: 'auto minmax(0, 1fr) auto' },
-  chip: { gridRow: 'span 2', fontWeight: 600 },
+  chip: { fontWeight: 600 },
+  headChip: { gridRow: 'span 2' },
   passed: {
     color: theme.palette.success.main,
     backgroundColor: alpha(theme.palette.success.main, 0.14),
@@ -52,6 +53,25 @@ const RESULT = {
   passed: { label: 'Passed', Icon: CheckCircleOutlineIcon },
   failed: { label: 'Failed', Icon: HighlightOffIcon },
   'not-applicable': { label: "Doesn't apply", Icon: RemoveCircleOutlineIcon },
+};
+
+/** Passed / Failed / Doesn't apply, as the test card shows it. */
+export const ResultChip = ({
+  status,
+  className,
+}: {
+  status: keyof typeof RESULT;
+  className?: string;
+}) => {
+  const classes = useStyles();
+  return (
+    <Chip
+      size="small"
+      variant="outlined"
+      label={RESULT[status].label}
+      className={`${classes.chip} ${classes[status]} ${className ?? ''}`}
+    />
+  );
 };
 
 export const TestCard = createComponentImplementation(
@@ -76,12 +96,7 @@ export const TestCard = createComponentImplementation(
           <Typography variant="body2" className={cardClasses.title}>
             {props.title}
           </Typography>
-          <Chip
-            size="small"
-            variant="outlined"
-            label={label}
-            className={`${classes.chip} ${classes[props.status]}`}
-          />
+          <ResultChip status={props.status} className={classes.headChip} />
           {props.subtitle && (
             <Typography variant="caption" className={cardClasses.subtitle}>
               {props.subtitle}
