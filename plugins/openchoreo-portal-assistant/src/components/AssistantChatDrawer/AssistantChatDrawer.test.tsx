@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { AssistantChatDrawer } from './AssistantChatDrawer';
 import type { StreamEvent } from '../../api/PortalAssistantApi';
 import {
@@ -486,8 +486,36 @@ describe('AssistantChatDrawer scope plumbing', () => {
   });
 });
 
-describe('AssistantChatDrawer check_authoring empty state', () => {
-  it('shows check authoring chips for a new check instead of the generic ones', () => {
+describe('AssistantChatDrawer check_authoring welcome', () => {
+  const editScope = {
+    caseType: 'check_authoring' as const,
+    checkId: 'abc-123',
+    checkName: 'Require at least 2 approving reviews',
+    checkDescription: 'Fails if fewer than 2 approving reviews are required',
+    currentRule: JSON.stringify({
+      all: [
+        {
+          fact: 'githubRequiredApprovingReviewCount',
+          operator: 'greaterThanInclusive',
+          value: 2,
+        },
+      ],
+    }),
+    availableFactRetrievers: [
+      {
+        id: 'githubRepositoryFactRetriever',
+        facts: [
+          {
+            name: 'githubRequiredApprovingReviewCount',
+            type: 'integer',
+            description: 'Approving reviews required: on the default branch',
+          },
+        ],
+      },
+    ],
+  };
+
+  it('opens a new check chat with a welcome card instead of the generic chips', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -495,45 +523,65 @@ describe('AssistantChatDrawer check_authoring empty state', () => {
       />,
     );
 
+    const card = await screen.findByRole('group', {
+      name: 'I can help you write checks',
+    });
     expect(
-      screen.getByText(/Scorecards checks are rules that every component/),
+      within(card).getByText(/Scorecards checks are rules every component/),
     ).toBeInTheDocument();
-    expect(screen.getByText('Which facts can I use?')).toBeInTheDocument();
+    expect(within(card).getByText('What I can do')).toBeInTheDocument();
+    expect(within(card).getByText('Try one of these')).toBeInTheDocument();
+    for (const question of [
+      'Which facts can I use?',
+      'Help me write a security check',
+      'Help me choose a check',
+    ]) {
+      expect(
+        within(card).getByRole('button', { name: question }),
+      ).toBeEnabled();
+    }
     expect(
-      screen.getByText('Help me write a security check'),
-    ).toBeInTheDocument();
-    expect(screen.getByText('Help me choose a check')).toBeInTheDocument();
+      within(card).getByRole('textbox', { name: 'Your answer' }),
+    ).toHaveAttribute('placeholder', 'Or describe the check you want');
     expect(screen.queryByText('List my components')).not.toBeInTheDocument();
   });
 
-  it('names the open check and shows edit chips when editing', () => {
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{
-          caseType: 'check_authoring',
-          checkId: 'abc-123',
-          checkName: 'Repo must be private',
-        }}
-      />,
-    );
+  it('opens "Edit with AI" with an intro to the check and questions about changing it', async () => {
+    render(<AssistantChatDrawer {...baseProps} scopeOverrides={editScope} />);
 
-    expect(screen.getByText('Repo must be private')).toBeInTheDocument();
+    const card = await screen.findByRole('group', { name: 'Edit this check' });
     expect(
-      screen.getByText('Explain what this check tests'),
+      within(card).getByText('Require at least 2 approving reviews'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('How do I test this check on a component?'),
+      within(card).getByText(
+        /^Fails if fewer than 2 approving reviews are required\. I'll show you any change before it's saved\./,
+      ),
     ).toBeInTheDocument();
+    expect(within(card).getByText('Current rule')).toBeInTheDocument();
     expect(
-      screen.getByText('Make this check stricter for security'),
+      within(card).getByText('Approving reviews required'),
     ).toBeInTheDocument();
+    expect(within(card).getByText('2 or more')).toBeInTheDocument();
+    for (const question of [
+      'Explain what this check tests',
+      'Make this check stricter',
+      'Add another condition',
+      'Suggest ways to improve this check',
+    ]) {
+      expect(
+        within(card).getByRole('button', { name: question }),
+      ).toBeInTheDocument();
+    }
     expect(
-      screen.queryByText('Help me write a security check'),
+      within(card).getByRole('textbox', { name: 'Your answer' }),
+    ).toHaveAttribute('placeholder', 'Or describe your own change');
+    expect(
+      within(card).queryByText('Help me write a security check'),
     ).not.toBeInTheDocument();
   });
 
-  it('sends a clicked chip as the user turn and then hides the chips', async () => {
+  it('sends a clicked question without the welcome, then turns the welcome off', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -541,17 +589,74 @@ describe('AssistantChatDrawer check_authoring empty state', () => {
       />,
     );
 
+    const card = await screen.findByRole('group', {
+      name: 'I can help you write checks',
+    });
     await act(async () => {
-      fireEvent.click(screen.getByText('Which facts can I use?'));
+      fireEvent.click(
+        within(card).getByRole('button', { name: 'Which facts can I use?' }),
+      );
     });
 
     expect(holder.lastRequest?.messages).toEqual([
       { role: 'user', content: 'Which facts can I use?' },
     ]);
     expect(holder.lastRequest?.scope?.caseType).toBe('check_authoring');
+    await fireStreamEvent({
+      type: 'done',
+      message: 'GitHub repository facts.',
+    } as StreamEvent);
+    await finishStream();
+
     expect(
-      screen.queryByText('Help me write a security check'),
-    ).not.toBeInTheDocument();
+      within(card).getByRole('button', {
+        name: 'Help me write a security check',
+      }),
+    ).toBeDisabled();
+    expect(
+      within(card).getByRole('textbox', { name: 'Your answer' }),
+    ).toBeDisabled();
+  });
+
+  it('sends what is typed in the welcome box', async () => {
+    render(<AssistantChatDrawer {...baseProps} scopeOverrides={editScope} />);
+
+    const card = await screen.findByRole('group', { name: 'Edit this check' });
+    await act(async () => {
+      fireEvent.change(
+        within(card).getByRole('textbox', { name: 'Your answer' }),
+        { target: { value: 'Make it 3' } },
+      );
+    });
+    await act(async () => {
+      fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
+    });
+
+    expect(holder.lastRequest?.messages).toEqual([
+      { role: 'user', content: 'Make it 3' },
+    ]);
+  });
+
+  it('shows the welcome again, answerable, after Clear', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    sendMessage('hello');
+    await fireStreamEvent({ type: 'done', message: 'Hi!' } as StreamEvent);
+    await finishStream();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+
+    const card = await screen.findByRole('group', {
+      name: 'I can help you write checks',
+    });
+    expect(
+      within(card).getByRole('button', { name: 'Help me choose a check' }),
+    ).toBeEnabled();
+    expect(screen.queryByText('Hi!')).not.toBeInTheDocument();
   });
 
   it('keeps the generic chips when there is no case type', () => {

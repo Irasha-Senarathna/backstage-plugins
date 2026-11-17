@@ -25,6 +25,8 @@ export const ReplyCardApi = {
     subtitle: CommonSchemas.DynamicString.optional(),
     summary: CommonSchemas.DynamicString,
     sections: CommonSchemas.ChildList,
+    // Above the choices; "Pick one" when not set.
+    choicesLabel: CommonSchemas.DynamicString.optional(),
     choices: CommonSchemas.ChildList,
     answer: CommonSchemas.ChildList,
   }),
@@ -112,7 +114,9 @@ export const ReplyCard = createComponentImplementation(
           <Box
             className={`${cardClasses.section} ${cardClasses.changeSection}`}
           >
-            <span className={cardClasses.sectionLabel}>Pick one</span>
+            <span className={cardClasses.sectionLabel}>
+              {props.choicesLabel ?? 'Pick one'}
+            </span>
             {children(props.choices, buildChild)}
           </Box>
         )}

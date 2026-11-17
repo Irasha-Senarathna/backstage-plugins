@@ -7,7 +7,7 @@ import {
   within,
 } from '@testing-library/react';
 import { AgentUi, hasReplyCard } from './AgentUi';
-import { changeCards } from './changeCards.fixture';
+import { changeCards, withAnswer } from './changeCards.fixture';
 
 describe('ChangeCard', () => {
   it('shows the sentence, the current rule and the change in plain words', async () => {
@@ -91,6 +91,40 @@ describe('ChangeCard', () => {
       fireEvent.click(option);
     });
     expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it('sends what is typed in the box under the choices', async () => {
+    const onAction = jest.fn();
+    render(
+      <AgentUi
+        messages={[withAnswer(changeCards.two, 'Or type your own answer')]}
+        onAction={onAction}
+      />,
+    );
+
+    const card = await screen.findByRole('group', { name: 'Proposed change' });
+    const box = within(card).getByRole('textbox', { name: 'Your answer' });
+    // The box comes after the choices.
+    expect(
+      within(card)
+        .getByRole('button', { name: 'Option 2: More than 3' })
+        .compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    await act(async () => {
+      fireEvent.change(box, { target: { value: 'Make it 4' } });
+    });
+    await act(async () => {
+      fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
+    });
+
+    await waitFor(() => expect(onAction).toHaveBeenCalledWith('Make it 4'));
+  });
+
+  it('gives Yes / No no box', async () => {
+    render(<AgentUi messages={[changeCards.one]} onAction={jest.fn()} />);
+
+    const card = await screen.findByRole('group', { name: 'Proposed change' });
+    expect(within(card).queryByRole('textbox')).toBeNull();
   });
 });
 

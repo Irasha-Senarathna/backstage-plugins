@@ -14,7 +14,8 @@ import { AgentUiDisabled } from './context';
  * rule as it is now, and only the conditions that change, in plain words,
  * with the answer buttons. The agent builds it from the exact rules
  * (src/agent/rule_view.py); a click only sends "yes", a choice number or
- * "no" as the next message.
+ * "no" as the next message. Numbered choices also get a box to type your
+ * own answer (an AskField) under them; Yes / No doesn't.
  */
 
 export const ChangeCardApi = {
@@ -26,6 +27,7 @@ export const ChangeCardApi = {
     current: CommonSchemas.ChildList,
     changes: CommonSchemas.ChildList,
     footer: CommonSchemas.ChildList,
+    answer: CommonSchemas.ChildList.optional(),
   }),
 };
 
@@ -109,6 +111,8 @@ export const ChangeCard = createComponentImplementation(
         <Box className={classes.footer}>
           {children(props.footer, buildChild)}
         </Box>
+        {/* Under the choices (the footer), not above them as in AskCard. */}
+        {children(props.answer, buildChild)}
       </Box>
     );
   },

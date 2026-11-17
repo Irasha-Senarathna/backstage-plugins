@@ -36,6 +36,7 @@ import { AgentUi, hasReplyCard, hasSaveCard } from '../AgentUi/AgentUi';
 import { ConfirmCard } from '../ConfirmCard/ConfirmCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
+import { checkAuthoringWelcome } from './checkAuthoringWelcome';
 
 /**
  * Strip ``<comp:NAME>`` / ``<proj:NAME>`` / ``<env:NAME>`` /
@@ -336,6 +337,18 @@ export const AssistantChatDrawer = ({
       : fromPath;
     return scopeOverrides ? { ...fromPin, ...scopeOverrides } : fromPin;
   }, [location.pathname, pin, scopeOverrides]);
+
+  // A check authoring chat opens with a welcome card (or, from "Edit with
+  // AI", an intro to the check). It is worked out from the scope, not kept
+  // in the timeline, so it is never sent to the agent, survives Clear and
+  // follows the check when another one is opened.
+  const welcome = useMemo(
+    () =>
+      scope.caseType === 'check_authoring'
+        ? checkAuthoringWelcome(scope)
+        : undefined,
+    [scope],
+  );
 
   // The agent is read-only — every timeline item is a plain user / assistant
   // message. The unified-item shape is kept (rather than ChatMessage[])
@@ -735,7 +748,18 @@ export const AssistantChatDrawer = ({
       </Box>
 
       <div className={classes.body} ref={bodyRef}>
-        {timeline.length === 0 && !streaming && !toolStatus && (
+        {welcome && (
+          <Box className={`${classes.message} ${classes.assistant}`}>
+            <AgentUi
+              messages={welcome}
+              // Like the agent's cards: answerable until the chat moves on.
+              disabled={isSending || timeline.length > 0}
+              onAction={text => sendMessage(text)}
+            />
+          </Box>
+        )}
+
+        {!welcome && timeline.length === 0 && !streaming && !toolStatus && (
           <Box className={classes.emptyState}>
             <Typography variant="body2">
               {(() => {
@@ -759,27 +783,6 @@ export const AssistantChatDrawer = ({
                       Ask anything about runtime behaviour for{' '}
                       <em>{subject}</em> — errors, slow requests, the path
                       between a log line and the request that produced it.
-                    </>
-                  );
-                }
-                if (scope.caseType === 'check_authoring') {
-                  // ``checkId`` is only set by "Edit with AI" — see
-                  // AskPortalAssistantButton's editingScope.
-                  if (scope.checkId) {
-                    return (
-                      <>
-                        Ask about or change{' '}
-                        <em>{scope.checkName ?? 'this check'}</em> — what it
-                        tests, how to test it.
-                      </>
-                    );
-                  }
-                  return (
-                    <>
-                      Scorecards checks are rules that every component is tested
-                      against, like “the default branch must be protected”. Each
-                      component's results show on its scorecard. Tell me what
-                      you'd like to check, or start with one of these:
                     </>
                   );
                 }
@@ -843,21 +846,6 @@ export const AssistantChatDrawer = ({
                       message: 'When did this start?',
                     },
                   ];
-                } else if (scope.caseType === 'check_authoring') {
-                  // Same split as the welcome copy above: chips about the
-                  // open check when editing, starter prompts otherwise.
-                  const prompts = scope.checkId
-                    ? [
-                        'Explain what this check tests',
-                        'How do I test this check on a component?',
-                        'Make this check stricter for security',
-                      ]
-                    : [
-                        'Which facts can I use?',
-                        'Help me write a security check',
-                        'Help me choose a check',
-                      ];
-                  chips = prompts.map(p => ({ label: p, message: p }));
                 } else {
                   chips = [
                     {

@@ -15,9 +15,10 @@ import { AgentUiDisabled } from './context';
 /**
  * A check authoring reply that drafts no rule — no fact measures what was
  * asked, the entity kind isn't covered, or a value is needed first — as a
- * card: what's wrong in one sentence and clear answers to click. The agent
- * builds it from the reply (src/agent/reply_view.py); a click sends the
- * answer as the user's next message.
+ * card: what's wrong in one sentence and clear answers to click, with a box
+ * to type your own (an AskField). The agent builds it from the reply
+ * (src/agent/reply_view.py); a click or a typed answer is sent as the
+ * user's next message.
  */
 
 export const NoticeCardApi = {
@@ -31,6 +32,7 @@ export const NoticeCardApi = {
     picks: CommonSchemas.ChildList,
     chipsLabel: CommonSchemas.DynamicString.optional(),
     chips: CommonSchemas.ChildList,
+    answer: CommonSchemas.ChildList.optional(),
     footer: CommonSchemas.ChildList,
     note: CommonSchemas.DynamicString.optional(),
   }),
@@ -169,6 +171,7 @@ export const NoticeCard = createComponentImplementation(
           buildChild={buildChild}
           className={classes.chips}
         />
+        {children(props.answer, buildChild)}
         {hasFooter && (
           <Box className={cardClasses.footer}>
             {children(props.footer, buildChild)}

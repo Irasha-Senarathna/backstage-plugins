@@ -7,7 +7,7 @@ import {
   within,
 } from '@testing-library/react';
 import { AgentUi, hasReplyCard } from './AgentUi';
-import { noticeCards } from './changeCards.fixture';
+import { noticeCards, withAnswer } from './changeCards.fixture';
 
 describe('NoticeCard', () => {
   it('shows the README reply as a clear card with the close facts and other options', async () => {
@@ -92,6 +92,43 @@ describe('NoticeCard', () => {
       fireEvent.click(pick);
     });
     expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it('sends what is typed in its box', async () => {
+    const onAction = jest.fn();
+    render(
+      <AgentUi
+        messages={[
+          withAnswer(noticeCards.noFact, 'Or describe a different check'),
+        ]}
+        onAction={onAction}
+      />,
+    );
+
+    const card = await screen.findByRole('group', {
+      name: "Can't build this check yet",
+    });
+    const box = within(card).getByRole('textbox', { name: 'Your answer' });
+    expect(box).toHaveAttribute('placeholder', 'Or describe a different check');
+    await act(async () => {
+      fireEvent.change(box, { target: { value: 'Repos must have a license' } });
+    });
+    await act(async () => {
+      fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
+    });
+
+    await waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith('Repos must have a license'),
+    );
+  });
+
+  it('has no box when the agent sends none', async () => {
+    render(<AgentUi messages={[noticeCards.noFact]} onAction={jest.fn()} />);
+
+    const card = await screen.findByRole('group', {
+      name: "Can't build this check yet",
+    });
+    expect(within(card).queryByRole('textbox')).toBeNull();
   });
 
   it('replaces the reply text', () => {
