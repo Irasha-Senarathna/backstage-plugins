@@ -103,6 +103,11 @@ function sendMessage(text: string) {
   fireEvent.keyDown(composer, { key: 'Enter', code: 'Enter' });
 }
 
+/** Answers a check authoring chat's first card: how the user wants to work. */
+function pickLevel(label = 'I know what I want') {
+  fireEvent.click(screen.getByText(label));
+}
+
 async function fireStreamEvent(event: StreamEvent) {
   if (!holder.onEvent) {
     throw new Error('streamChat has not been called yet');
@@ -122,12 +127,6 @@ async function finishStream() {
 }
 
 beforeEach(() => {
-  // A check authoring chat asks for the user's level first; most tests start
-  // after that pick (see "experience level").
-  window.localStorage.setItem(
-    'openchoreo-portal-assistant.experience',
-    'intermediate',
-  );
   holder.pathname = '/catalog/shop/component/svc-a';
   holder.onEvent = null;
   holder.resolveStream = null;
@@ -558,6 +557,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
+    pickLevel();
 
     const card = await screen.findByRole('group', {
       name: 'I can help you write checks',
@@ -586,6 +586,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
 
   it('opens "Edit with AI" with an intro to the check and questions about changing it', async () => {
     render(<AssistantChatDrawer {...baseProps} scopeOverrides={editScope} />);
+    pickLevel();
 
     const card = await screen.findByRole('group', { name: 'Edit this check' });
     expect(
@@ -626,6 +627,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
+    pickLevel();
 
     const card = await screen.findByRole('group', {
       name: 'I can help you write checks',
@@ -692,6 +694,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
+    pickLevel();
 
     const card = await screen.findByRole('group', {
       name: 'I can help you write checks',
@@ -713,6 +716,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
 
   it('points "Type your own" to the message box, with a hint, and sends from there', async () => {
     render(<AssistantChatDrawer {...baseProps} scopeOverrides={editScope} />);
+    pickLevel();
 
     const card = await screen.findByRole('group', { name: 'Edit this check' });
     await act(async () => {
@@ -742,12 +746,18 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
+    pickLevel();
     sendMessage('hello');
     await fireStreamEvent({ type: 'done', message: 'Hi!' } as StreamEvent);
     await finishStream();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
 
+    // A new chat: the level is asked again.
+    expect(
+      screen.getByRole('group', { name: 'How would you like to work?' }),
+    ).toBeInTheDocument();
+    pickLevel();
     const card = await screen.findByRole('group', {
       name: 'I can help you write checks',
     });
@@ -1093,6 +1103,7 @@ describe('AssistantChatDrawer after a save', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
+    pickLevel();
     await draftTurn('Repos must not be archived', 't1');
 
     await act(async () => {
@@ -1567,7 +1578,7 @@ describe('AssistantChatDrawer save card', () => {
 
 describe('AssistantChatDrawer live progress', () => {
   const progressCard = () =>
-    screen.queryByRole('status', { name: 'Working on your check' });
+    screen.queryByRole('status', { name: 'Working on it' });
 
   it('shows each step of a check authoring turn instead of the Thinking line', async () => {
     render(
@@ -1738,9 +1749,7 @@ describe('AssistantChatDrawer hand-off from the live progress card', () => {
     await fireStreamEvent({ type: 'error', message: 'The agent failed.' });
 
     expect(screen.getByText('The agent failed.')).toBeInTheDocument();
-    expect(
-      screen.queryByRole('status', { name: 'Working on your check' }),
-    ).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Working on it' })).toBeNull();
   });
 });
 
@@ -1763,6 +1772,7 @@ describe('AssistantChatDrawer welcome written by the assistant', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
+    pickLevel();
 
     expect(
       screen.getByRole('group', { name: 'I can help you write checks' }),
@@ -1789,6 +1799,7 @@ describe('AssistantChatDrawer welcome written by the assistant', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
+    pickLevel();
 
     await waitFor(() => expect(withWelcome.streamWelcome).toHaveBeenCalled());
     expect(
@@ -1816,10 +1827,6 @@ describe('AssistantChatDrawer experience level', () => {
   const withWelcome = mockApi as unknown as {
     streamWelcome?: jest.Mock;
   };
-
-  beforeEach(() => {
-    window.localStorage.removeItem('openchoreo-portal-assistant.experience');
-  });
 
   afterEach(() => {
     delete withWelcome.streamWelcome;
@@ -1856,22 +1863,44 @@ describe('AssistantChatDrawer experience level', () => {
     expect(withWelcome.streamWelcome.mock.calls[0][0]).toMatchObject({
       experience: 'beginner',
     });
+  });
+
+  it('asks again when the drawer is opened for a new chat', () => {
+    const { rerender } = render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    pickLevel('Expert');
+    rerender(
+      <AssistantChatDrawer
+        {...baseProps}
+        open={false}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    rerender(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
     expect(
-      window.localStorage.getItem('openchoreo-portal-assistant.experience'),
-    ).toBe('beginner');
+      screen.getByRole('group', { name: 'How would you like to work?' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Experience:/ })).toBeNull();
   });
 
   it('sends the level with every turn and changes it from the header', async () => {
-    window.localStorage.setItem(
-      'openchoreo-portal-assistant.experience',
-      'expert',
-    );
     render(
       <AssistantChatDrawer
         {...baseProps}
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
+    pickLevel('Expert');
 
     expect(
       screen.queryByRole('group', { name: 'How would you like to work?' }),

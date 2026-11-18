@@ -62,7 +62,8 @@ export const LiveProgressCard = ({
   const cardClasses = useCardStyles();
   const classes = useStyles();
   const seconds = useSeconds(startedAt, ready);
-  const title = ready ? 'Ready' : 'Working on your check';
+  // Any request, not only a check: a question or a clarification too.
+  const title = ready ? 'Ready' : 'Working on it';
   return (
     <Box className={cardClasses.card} role="status" aria-label={title}>
       <Box className={cardClasses.head}>

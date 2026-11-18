@@ -48,12 +48,7 @@ import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
 import { checkAuthoringWelcome } from './checkAuthoringWelcome';
-import {
-  ExperienceMenu,
-  ExperiencePicker,
-  loadExperience,
-  saveExperience,
-} from './ExperiencePicker';
+import { ExperienceMenu, ExperiencePicker } from './ExperiencePicker';
 import { SavedNextStep } from './SavedNextStep';
 
 /**
@@ -343,10 +338,10 @@ export const AssistantChatDrawer = ({
   // overrides URL-derived component/namespace so an explicit pin always wins.
   // scopeOverrides is applied last and wins over everything.
   // How much a check authoring user knows about checks: picked in the first
-  // card, kept for the next chat and changed from the header.
-  const [experience, setExperience] = useState(loadExperience);
+  // card of each chat (not remembered for the next one) and changed from the
+  // header.
+  const [experience, setExperience] = useState<Experience>();
   const pickExperience = useCallback((value: Experience) => {
-    saveExperience(value);
     setExperience(value);
   }, []);
   const baseScope = useMemo(() => {
@@ -495,6 +490,14 @@ export const AssistantChatDrawer = ({
     item.kind === 'message' && (!!item.confirmation || hasSaveCard(item.ui));
 
   const [timeline, setTimeline] = useState<ChatItem[]>([]);
+  // The drawer stays mounted while closed: opened again with no chat yet is
+  // a new chat, so it asks for the level again. A chat under way keeps it.
+  const wasOpen = useRef(open);
+  const timelineEmpty = timeline.length === 0;
+  useEffect(() => {
+    if (open && !wasOpen.current && timelineEmpty) setExperience(undefined);
+    wasOpen.current = open;
+  }, [open, timelineEmpty]);
   const [input, setInput] = useState('');
   // A card's hint for what to type next ("Type your own"); cleared once a
   // message is sent.
@@ -622,6 +625,7 @@ export const AssistantChatDrawer = ({
     setProgress(null);
     setComposerHint(null);
     setPicks([]);
+    setExperience(undefined);
     setError(null);
     // expandedPrompts is keyed by timeline index, so it must be wiped
     // whenever the timeline is — otherwise indices from the previous

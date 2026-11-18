@@ -39,26 +39,6 @@ export const EXPERIENCE_LEVELS: {
   },
 ];
 
-// Kept in the browser, so the next chat starts at the same level.
-const STORAGE_KEY = 'openchoreo-portal-assistant.experience';
-
-export function loadExperience(): Experience | undefined {
-  try {
-    const value = window.localStorage.getItem(STORAGE_KEY);
-    return EXPERIENCE_LEVELS.find(l => l.value === value)?.value;
-  } catch {
-    return undefined;
-  }
-}
-
-export function saveExperience(value: Experience) {
-  try {
-    window.localStorage.setItem(STORAGE_KEY, value);
-  } catch {
-    // Not kept: the picker shows again next time.
-  }
-}
-
 const useStyles = makeStyles(theme => ({
   rows: { display: 'grid', gap: theme.spacing(1) },
   row: {
@@ -87,8 +67,8 @@ const useStyles = makeStyles(theme => ({
 
 /**
  * The first card of a check authoring chat when the user hasn't said how
- * much they know about checks yet. The pick is kept, and the assistant suits
- * its welcome and every reply to it (`scope.experience`).
+ * much they know about checks yet. The pick lasts for that chat, and the
+ * assistant suits its welcome and every reply to it (`scope.experience`).
  */
 export const ExperiencePicker = ({
   onPick,
@@ -113,7 +93,7 @@ export const ExperiencePicker = ({
       </Box>
       <Typography variant="body1" className={cardClasses.summary}>
         I help you write security checks, and I'll suit my answers to you. You
-        can change this any time at the top of the assistant.
+        can change this any time in this chat, at the top of the assistant.
       </Typography>
       <Box className={`${cardClasses.section} ${classes.rows}`}>
         {EXPERIENCE_LEVELS.map(level => (

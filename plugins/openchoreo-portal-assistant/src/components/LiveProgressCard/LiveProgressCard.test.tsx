@@ -28,7 +28,7 @@ describe('LiveProgressCard', () => {
   it('says it is thinking before the first step', () => {
     render(<LiveProgressCard steps={[]} startedAt={Date.now()} />);
 
-    const card = screen.getByRole('status', { name: 'Working on your check' });
+    const card = screen.getByRole('status', { name: 'Working on it' });
     expect(within(card).getByText('Thinking')).toBeInTheDocument();
     expect(within(card).queryByRole('listitem')).toBeNull();
   });
