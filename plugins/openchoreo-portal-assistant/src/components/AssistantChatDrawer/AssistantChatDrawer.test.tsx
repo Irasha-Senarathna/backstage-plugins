@@ -1649,12 +1649,18 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       />,
     );
 
+    // The greeting, the same every time, above everything else.
+    expect(
+      screen.getByText(
+        "👋 Hi! Let's turn your rules into checks that keep every component in shape.",
+      ),
+    ).toBeInTheDocument();
     // While the assistant writes: no built-in words, no general chips.
     expect(
-      screen.getByRole('status', { name: 'Getting ready' }),
+      screen.getByRole('status', { name: 'One moment…' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Setting up your check assistant'),
+      screen.getByText('Gathering the facts we can build checks from'),
     ).toBeInTheDocument();
     expect(screen.queryByText('List my components')).toBeNull();
 
@@ -1792,7 +1798,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(
       screen.queryByRole('group', { name: 'How would you like to work?' }),
     ).toBeNull();
-    expect(screen.queryByRole('status', { name: 'Getting ready' })).toBeNull();
+    expect(screen.queryByRole('status', { name: 'One moment…' })).toBeNull();
     expect(withWelcome.streamWelcome).not.toHaveBeenCalled();
 
     fireEvent.click(

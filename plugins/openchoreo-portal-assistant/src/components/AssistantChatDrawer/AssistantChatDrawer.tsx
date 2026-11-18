@@ -273,6 +273,10 @@ function deriveScopeFromPath(pathname: string): ChatScope {
   return scope;
 }
 
+// The first line of a new check's chat, before the level picker.
+const CHECK_GREETING =
+  "👋 Hi! Let's turn your rules into checks that keep every component in shape.";
+
 interface Props {
   open: boolean;
   onClose: () => void;
@@ -1102,13 +1106,23 @@ export const AssistantChatDrawer = ({
         {/* Save cards offer a test before saving with this picker. */}
         <ConfirmCardTestPicker.Provider value={renderTestPicker}>
           <ConfirmCardSkipTest.Provider value={skipTest}>
+            {/* A new check's chat opens with a greeting, the same every
+                time; it stays at the top above the level picker. */}
+            {baseScope.caseType === 'check_authoring' && !editIntro && (
+              <Box className={`${classes.message} ${classes.assistant}`}>
+                <Typography variant="body1" className={classes.greeting}>
+                  {CHECK_GREETING}
+                </Typography>
+              </Box>
+            )}
+
             {baseScope.caseType === 'check_authoring' &&
               welcomeLoading &&
               timeline.length === 0 && (
                 <Box className={`${classes.message} ${classes.assistant}`}>
                   <LiveProgressCard
-                    title="Getting ready"
-                    status="Setting up your check assistant"
+                    title="One moment…"
+                    status="Gathering the facts we can build checks from"
                     steps={[]}
                     startedAt={welcomeStartedAt}
                   />
