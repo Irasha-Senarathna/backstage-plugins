@@ -3,7 +3,11 @@ import type {
   ConfirmationRequired,
   ConfirmResult,
 } from '../../api/PortalAssistantApi';
-import { ConfirmCard, ConfirmCardTestPicker } from './ConfirmCard';
+import {
+  ConfirmCard,
+  ConfirmCardSkipTest,
+  ConfirmCardTestPicker,
+} from './ConfirmCard';
 
 // Hoisted spy — see InvestigateLogButton.test.tsx for the rationale.
 const holder: { confirmChange: jest.Mock } = { confirmChange: jest.fn() };
@@ -204,6 +208,38 @@ describe('ConfirmCard', () => {
       </ConfirmCardTestPicker.Provider>,
     );
     expect(screen.queryByText('component picker')).toBeNull();
+  });
+
+  it('offers the test first, with Skip, when the drawer can skip it', async () => {
+    const skip = jest.fn();
+    render(
+      <ConfirmCardTestPicker.Provider value={() => <div>component picker</div>}>
+        <ConfirmCardSkipTest.Provider value={skip}>
+          <ConfirmCard card={newCheck} />
+        </ConfirmCardSkipTest.Provider>
+      </ConfirmCardTestPicker.Provider>,
+    );
+
+    expect(screen.getByText('component picker')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Save as draft' })).toBeNull();
+    await click('Skip the test');
+    expect(skip).toHaveBeenCalledTimes(1);
+  });
+
+  it('offers only to save once the test was skipped', () => {
+    render(
+      <ConfirmCardTestPicker.Provider value={() => <div>component picker</div>}>
+        <ConfirmCardSkipTest.Provider value={jest.fn()}>
+          <ConfirmCard card={{ ...newCheck, test_skipped: true }} />
+        </ConfirmCardSkipTest.Provider>
+      </ConfirmCardTestPicker.Provider>,
+    );
+
+    expect(screen.queryByText('component picker')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Save as draft' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Skip the test' })).toBeNull();
   });
 
   it('offers only to save once the check was tested', () => {

@@ -250,6 +250,8 @@ export type ConfirmationRequired = {
   warnings?: string[];
   /** Tested on a component in this turn: offer only to save, not another test. */
   tested?: boolean;
+  /** The user skipped the test or asked to save: offer only to save. */
+  test_skipped?: boolean;
   /** Edits only. */
   check_id?: string | null;
   status?: CheckStatus | null;

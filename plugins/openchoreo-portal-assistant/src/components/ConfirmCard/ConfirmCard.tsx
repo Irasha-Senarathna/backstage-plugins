@@ -74,6 +74,15 @@ export const ConfirmCardTestPicker = createContext<
   ((card: ConfirmationRequired) => ReactNode) | undefined
 >(undefined);
 
+/**
+ * Skips the card's test: the drawer asks for the card again, ready to save
+ * (the agent rebuilds it without a model call). Without it a card that
+ * offers a test also offers to save.
+ */
+export const ConfirmCardSkipTest = createContext<(() => void) | undefined>(
+  undefined,
+);
+
 // The card's frame, sections and buttons come from the shared card styles
 // (../AgentUi/cardStyles), so it looks like the edit question's change card.
 const useStyles = makeStyles(theme => ({
@@ -253,6 +262,7 @@ export const ConfirmCard = ({
   const buttonClasses = useButtonStyles();
   const api = useApi(portalAssistantApiRef);
   const testPicker = useContext(ConfirmCardTestPicker);
+  const skipTest = useContext(ConfirmCardSkipTest);
   const [phase, setPhase] = useState<Phase>({ name: 'open' });
   const [applyTexts, setApplyTexts] = useState(true);
   const [copied, setCopied] = useState(false);
@@ -294,6 +304,12 @@ export const ConfirmCard = ({
   else if (card.status === 'published') statusLabel = 'Published';
   // Only a card that can still be saved: nothing to test before then.
   const open = phase.name === 'open' && !superseded;
+  // A test is offered until the agent says the card was tested, or the user
+  // skipped it. With the drawer's Skip, the test comes first and the save
+  // buttons with the next card; without it, the card offers both.
+  const offersTest =
+    card.valid && !!testPicker && !card.tested && !card.test_skipped;
+  const testFirst = offersTest && !!skipTest;
 
   return (
     <Box
@@ -465,11 +481,13 @@ export const ConfirmCard = ({
         )}
       </Box>
 
-      {/* Once tested (the agent says so), what's left is to save. */}
-      {open && card.valid && testPicker && !card.tested && (
+      {/* Once tested or skipped (the agent says so), what's left is to save. */}
+      {open && offersTest && testPicker && (
         <Box className={cardClasses.section}>
           <Typography variant="body2">
-            Not sure it's right? Test it on a component before you save.
+            {testFirst
+              ? 'Test it on a component first, to see whether it passes.'
+              : "Not sure it's right? Test it on a component before you save."}
           </Typography>
           {testPicker(card)}
         </Box>
@@ -484,7 +502,18 @@ export const ConfirmCard = ({
         {(open || phase.name === 'saving') && (
           <>
             <Box className={classes.buttons}>
+              {testFirst && (
+                <Button
+                  size="small"
+                  variant="outlined"
+                  className={`${buttonClasses.button} ${buttonClasses.outlined}`}
+                  onClick={skipTest}
+                >
+                  Skip the test
+                </Button>
+              )}
               {card.valid &&
+                !testFirst &&
                 choicesFor(card).map(choice => (
                   <Button
                     key={choice.status}
@@ -510,7 +539,12 @@ export const ConfirmCard = ({
                 {card.valid ? 'Cancel' : 'Dismiss'}
               </Button>
             </Box>
-            {card.valid && (
+            {testFirst && (
+              <Typography variant="caption" color="textSecondary">
+                Save as draft and Save and publish come next.
+              </Typography>
+            )}
+            {card.valid && !testFirst && (
               <Typography variant="caption" color="textSecondary">
                 {card.status === 'published'
                   ? "This check is published: saving changes every entity's score at once."

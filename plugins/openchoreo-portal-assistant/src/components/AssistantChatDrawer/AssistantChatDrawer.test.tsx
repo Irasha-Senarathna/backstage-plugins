@@ -976,8 +976,10 @@ describe('AssistantChatDrawer check_authoring replies', () => {
 });
 
 describe('AssistantChatDrawer confirm card', () => {
+  // Past the test step (see "test first"), so it offers the save buttons.
   const card = {
     type: 'confirmation_required',
+    test_skipped: true,
     token: 'signed-token',
     kind: 'update',
     check_id: 'c1',
@@ -1049,9 +1051,11 @@ describe('AssistantChatDrawer after a save', () => {
   const rule = JSON.stringify({
     all: [{ fact: 'githubIsArchived', operator: 'equal', value: false }],
   });
-  const draft = (token: string) =>
+  // ``ready``: past the test step, so the card offers the save buttons.
+  const draft = (token: string, ready = true) =>
     ({
       type: 'confirmation_required',
+      ...(ready ? { test_skipped: true } : {}),
       token,
       kind: 'create',
       check_name: 'Repo not archived',
@@ -1063,9 +1067,9 @@ describe('AssistantChatDrawer after a save', () => {
       problems: [],
     } as StreamEvent);
 
-  async function draftTurn(text: string, token: string) {
+  async function draftTurn(text: string, token: string, ready = true) {
     sendMessage(text);
-    await fireStreamEvent(draft(token));
+    await fireStreamEvent(draft(token, ready));
     await fireStreamEvent({
       type: 'done',
       message: 'Name: Repo not archived',
@@ -1152,7 +1156,7 @@ describe('AssistantChatDrawer after a save', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
-    await draftTurn('Repos must not be archived', 't1');
+    await draftTurn('Repos must not be archived', 't1', false);
 
     await pickAndTest(
       screen.getByRole('group', { name: 'Create check Repo not archived' }),
@@ -1191,7 +1195,7 @@ describe('AssistantChatDrawer after a save', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
-    await draftTurn('Repos must not be archived', 't1');
+    await draftTurn('Repos must not be archived', 't1', false);
     expect(screen.getByText(/Test it on a component/)).toBeInTheDocument();
 
     sendMessage('Test it on component:default/order-api');
@@ -1539,15 +1543,20 @@ describe('AssistantChatDrawer save card', () => {
       <AssistantChatDrawer {...baseProps} onChecksChanged={onChecksChanged} />,
     );
     sendMessage('yes');
-    const { createSurface } = saveCards.edit;
-    const card = createSurface.components[0].card as Record<string, unknown>;
+    // Past the test step, so it offers the save buttons.
+    const surface = JSON.parse(JSON.stringify(saveCards.edit));
+    const card = surface.createSurface.components[0].card as Record<
+      string,
+      unknown
+    >;
+    card.test_skipped = true;
     await fireStreamEvent({
       type: 'confirmation_required',
       ...card,
     } as StreamEvent);
     await fireStreamEvent({
       type: 'a2ui',
-      messages: [saveCards.edit],
+      messages: [surface],
     } as StreamEvent);
     await fireStreamEvent({
       type: 'done',
@@ -1932,5 +1941,48 @@ describe('AssistantChatDrawer experience level', () => {
     sendMessage('Why did my build fail?');
     await waitFor(() => expect(holder.streamChat).toHaveBeenCalled());
     expect(holder.lastRequest?.scope).not.toHaveProperty('experience');
+  });
+});
+
+describe('AssistantChatDrawer save card, test first', () => {
+  it('offers the test or Skip first, and the save buttons with the next card', async () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+    sendMessage('yes');
+    const { createSurface } = saveCards.edit;
+    const card = createSurface.components[0].card as Record<string, unknown>;
+    await fireStreamEvent({
+      type: 'confirmation_required',
+      ...card,
+    } as StreamEvent);
+    await fireStreamEvent({
+      type: 'a2ui',
+      messages: [saveCards.edit],
+    } as StreamEvent);
+    await fireStreamEvent({
+      type: 'done',
+      message: 'Edited rule: …',
+    } as StreamEvent);
+    await finishStream();
+
+    expect(
+      screen.getByText(
+        'Test it on a component first, to see whether it passes.',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Save and keep published' }),
+    ).toBeNull();
+    expect(
+      screen.getByText('Save as draft and Save and publish come next.'),
+    ).toBeInTheDocument();
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Skip the test' }));
+    });
+
+    expect(holder.lastRequest?.messages.at(-1)).toEqual({
+      role: 'user',
+      content: 'Skip the test',
+    });
   });
 });
