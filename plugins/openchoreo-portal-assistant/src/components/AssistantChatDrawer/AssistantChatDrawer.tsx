@@ -49,11 +49,7 @@ import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
 import { checkAuthoringWelcome } from './checkAuthoringWelcome';
-import {
-  ExperienceMenu,
-  ExperiencePicker,
-  levelWordsFrom,
-} from './ExperiencePicker';
+import { ExperiencePicker, levelWordsFrom } from './ExperiencePicker';
 import { SavedNextStep } from './SavedNextStep';
 
 /**
@@ -414,6 +410,10 @@ export const AssistantChatDrawer = ({
     scope: ChatScope;
     ui: unknown[];
   }>();
+  // The scope whose welcome didn't come (failed or empty): only then the
+  // built-in words show, never while it is on its way.
+  const [welcomeFailed, setWelcomeFailed] = useState<ChatScope>();
+  const [welcomeStartedAt, setWelcomeStartedAt] = useState(() => Date.now());
   const welcomeFor = useRef<ChatScope>();
   const apiRef = useRef(api);
   apiRef.current = api;
@@ -428,16 +428,17 @@ export const AssistantChatDrawer = ({
       return undefined;
     }
     welcomeFor.current = baseScope;
+    setWelcomeStartedAt(Date.now());
     const controller = new AbortController();
     let finished = false;
     streamWelcome(baseScope, controller.signal)
       .then(ui => {
-        if (!controller.signal.aborted && ui?.length) {
-          setAiWelcome({ scope: baseScope, ui });
-        }
+        if (controller.signal.aborted) return;
+        if (ui?.length) setAiWelcome({ scope: baseScope, ui });
+        else setWelcomeFailed(baseScope);
       })
       .catch(() => {
-        // Keep the built-in welcome.
+        if (!controller.signal.aborted) setWelcomeFailed(baseScope);
       })
       .finally(() => {
         finished = true;
@@ -450,8 +451,15 @@ export const AssistantChatDrawer = ({
       }
     };
   }, [open, baseScope]);
+  // The assistant's words haven't come yet for this scope: a "getting
+  // ready" card shows instead of built-in words that would then change.
+  const welcomeLoading =
+    baseScope.caseType === 'check_authoring' &&
+    !!api.streamWelcome &&
+    aiWelcome?.scope !== baseScope &&
+    welcomeFailed !== baseScope;
   // Before a level is picked, the assistant's opening asks for it: its
-  // words go to the level picker (the built-in ones until they arrive).
+  // words go to the level picker (built-in ones only if it didn't come).
   const levelWords = useMemo(
     () =>
       !baseScope.experience && aiWelcome?.scope === baseScope
@@ -464,8 +472,9 @@ export const AssistantChatDrawer = ({
       return undefined;
     }
     if (aiWelcome?.scope === baseScope) return aiWelcome.ui;
+    if (welcomeLoading) return undefined;
     return checkAuthoringWelcome(baseScope);
-  }, [baseScope, aiWelcome]);
+  }, [baseScope, aiWelcome, welcomeLoading]);
 
   // The agent is read-only — every timeline item is a plain user / assistant
   // message. The unified-item shape is kept (rather than ChatMessage[])
@@ -1033,9 +1042,6 @@ export const AssistantChatDrawer = ({
           Portal Assistant
         </Typography>
         <Box>
-          {baseScope.caseType === 'check_authoring' && experience && (
-            <ExperienceMenu value={experience} onChange={pickExperience} />
-          )}
           <Tooltip title="Clear conversation">
             <span>
               <IconButton
@@ -1083,7 +1089,23 @@ export const AssistantChatDrawer = ({
               </Box>
             )}
 
-            {askExperience && timeline.length === 0 && (
+            {baseScope.caseType === 'check_authoring' &&
+              welcomeLoading &&
+              timeline.length === 0 && (
+                <Box className={`${classes.message} ${classes.assistant}`}>
+                  <LiveProgressCard
+                    title="Getting ready"
+                    steps={[
+                      baseScope.experience
+                        ? 'Writing your welcome'
+                        : 'Writing the first question',
+                    ]}
+                    startedAt={welcomeStartedAt}
+                  />
+                </Box>
+              )}
+
+            {askExperience && !welcomeLoading && timeline.length === 0 && (
               <Box className={`${classes.message} ${classes.assistant}`}>
                 <ExperiencePicker onPick={pickExperience} words={levelWords} />
               </Box>

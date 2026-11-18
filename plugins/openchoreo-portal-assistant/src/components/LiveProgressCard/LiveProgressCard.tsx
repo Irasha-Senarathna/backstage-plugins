@@ -53,17 +53,19 @@ export const LiveProgressCard = ({
   result,
   startedAt,
   ready = false,
+  title: busyTitle = 'Working on it',
 }: {
   steps: string[];
   result?: DryRunResult;
   startedAt: number;
   ready?: boolean;
+  /** The title while working; any request, not only a check. */
+  title?: string;
 }) => {
   const cardClasses = useCardStyles();
   const classes = useStyles();
   const seconds = useSeconds(startedAt, ready);
-  // Any request, not only a check: a question or a clarification too.
-  const title = ready ? 'Ready' : 'Working on it';
+  const title = ready ? 'Ready' : busyTitle;
   return (
     <Box className={cardClasses.card} role="status" aria-label={title}>
       <Box className={cardClasses.head}>

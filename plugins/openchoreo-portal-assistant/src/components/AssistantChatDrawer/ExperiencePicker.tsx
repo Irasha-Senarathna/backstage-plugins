@@ -1,12 +1,7 @@
-import { useState } from 'react';
 import Box from '@material-ui/core/Box';
-import Button from '@material-ui/core/Button';
 import ButtonBase from '@material-ui/core/ButtonBase';
-import Menu from '@material-ui/core/Menu';
-import MenuItem from '@material-ui/core/MenuItem';
 import Typography from '@material-ui/core/Typography';
 import { alpha, makeStyles } from '@material-ui/core/styles';
-import ArrowDropDownIcon from '@material-ui/icons/ArrowDropDown';
 import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
 import EmojiObjectsOutlinedIcon from '@material-ui/icons/EmojiObjectsOutlined';
 import type { Experience } from '../../api/PortalAssistantApi';
@@ -16,25 +11,21 @@ import { useCardStyles } from '../AgentUi/cardStyles';
 export const EXPERIENCE_LEVELS: {
   value: Experience;
   label: string;
-  short: string;
   description: string;
 }[] = [
   {
     value: 'beginner',
     label: 'New to checks',
-    short: 'Beginner',
     description: 'Walk me through it step by step, with examples.',
   },
   {
     value: 'intermediate',
     label: 'I know what I want',
-    short: 'Intermediate',
     description: "I'll describe the rule in plain words.",
   },
   {
     value: 'expert',
     label: 'Expert',
-    short: 'Expert',
     description: "I'll name facts and values; keep it brief.",
   },
 ];
@@ -100,13 +91,12 @@ const useStyles = makeStyles(theme => ({
   rowText: { display: 'grid', gap: 2 },
   rowLabel: { fontWeight: 500 },
   rowDescription: { color: theme.palette.text.secondary },
-  hint: { color: theme.palette.text.secondary },
-  level: { textTransform: 'none', fontWeight: 500 },
 }));
 
 /**
  * The first card of a check authoring chat when the user hasn't said how
- * much they know about checks yet. The pick lasts for that chat, and the
+ * much they know about checks yet. The pick lasts for that chat (Clear asks
+ * again), and the
  * assistant suits its welcome and every reply to it (`scope.experience`).
  */
 export const ExperiencePicker = ({
@@ -160,57 +150,7 @@ export const ExperiencePicker = ({
             <ArrowForwardIcon aria-hidden="true" />
           </ButtonBase>
         ))}
-        <Typography variant="caption" className={classes.hint}>
-          You can change this any time in this chat, at the top of the
-          assistant.
-        </Typography>
       </Box>
     </Box>
-  );
-};
-
-/** The drawer header's control to change the level picked. */
-export const ExperienceMenu = ({
-  value,
-  onChange,
-}: {
-  value: Experience;
-  onChange: (value: Experience) => void;
-}) => {
-  const classes = useStyles();
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const current = EXPERIENCE_LEVELS.find(l => l.value === value);
-  return (
-    <>
-      <Button
-        size="small"
-        className={classes.level}
-        aria-label={`Experience: ${current?.short}. Change`}
-        aria-haspopup="true"
-        endIcon={<ArrowDropDownIcon />}
-        onClick={e => setAnchor(e.currentTarget)}
-      >
-        {current?.short}
-      </Button>
-      <Menu
-        anchorEl={anchor}
-        open={!!anchor}
-        onClose={() => setAnchor(null)}
-        keepMounted={false}
-      >
-        {EXPERIENCE_LEVELS.map(level => (
-          <MenuItem
-            key={level.value}
-            selected={level.value === value}
-            onClick={() => {
-              setAnchor(null);
-              onChange(level.value);
-            }}
-          >
-            {level.label}
-          </MenuItem>
-        ))}
-      </Menu>
-    </>
   );
 };
