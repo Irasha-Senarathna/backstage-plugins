@@ -241,6 +241,8 @@ export type ConfirmationRequired = {
   problems?: string[];
   /** Numbers in the rule its texts don't match; shown, not blocking. */
   warnings?: string[];
+  /** Tested on a component in this turn: offer only to save, not another test. */
+  tested?: boolean;
   /** Edits only. */
   check_id?: string | null;
   status?: CheckStatus | null;

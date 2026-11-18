@@ -206,6 +206,23 @@ describe('ConfirmCard', () => {
     expect(screen.queryByText('component picker')).toBeNull();
   });
 
+  it('offers only to save once the check was tested', () => {
+    render(
+      <ConfirmCardTestPicker.Provider value={() => <div>component picker</div>}>
+        <ConfirmCard card={{ ...newCheck, tested: true }} />
+      </ConfirmCardTestPicker.Provider>,
+    );
+
+    expect(screen.queryByText(/Test it on a component/)).toBeNull();
+    expect(screen.queryByText('component picker')).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Save as draft' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Save and publish' }),
+    ).toBeInTheDocument();
+  });
+
   it('can not be saved once a newer card replaced it', () => {
     render(
       <ConfirmCardTestPicker.Provider value={() => <div>component picker</div>}>

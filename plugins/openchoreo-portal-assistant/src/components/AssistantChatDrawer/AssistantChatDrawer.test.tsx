@@ -1097,6 +1097,34 @@ describe('AssistantChatDrawer after a save', () => {
     ).toHaveLength(1);
   });
 
+  it('offers only to save once the draft was tested', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await draftTurn('Repos must not be archived', 't1');
+    expect(screen.getByText(/Test it on a component/)).toBeInTheDocument();
+
+    sendMessage('Test it on component:default/order-api');
+    await fireStreamEvent({ ...draft('t2'), tested: true } as StreamEvent);
+    await fireStreamEvent({
+      type: 'done',
+      message: 'It fails on order-api.',
+    } as StreamEvent);
+    await finishStream();
+
+    // The tested card offers to save only; the earlier one is off.
+    expect(screen.queryByText(/Test it on a component/)).toBeNull();
+    expect(
+      screen.getAllByRole('button', { name: 'Save as draft' }),
+    ).toHaveLength(1);
+    expect(
+      screen.getByText('A newer version of this check is below.'),
+    ).toBeInTheDocument();
+  });
+
   it('starts over as a new check after Clear', async () => {
     render(
       <AssistantChatDrawer

@@ -465,7 +465,8 @@ export const ConfirmCard = ({
         )}
       </Box>
 
-      {open && card.valid && testPicker && (
+      {/* Once tested (the agent says so), what's left is to save. */}
+      {open && card.valid && testPicker && !card.tested && (
         <Box className={cardClasses.section}>
           <Typography variant="body2">
             Not sure it's right? Test it on a component before you save.
