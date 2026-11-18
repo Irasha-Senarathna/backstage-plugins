@@ -4,8 +4,8 @@ import ButtonBase from '@material-ui/core/ButtonBase';
 import Typography from '@material-ui/core/Typography';
 import { alpha, makeStyles } from '@material-ui/core/styles';
 import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
-import CheckBoxIcon from '@material-ui/icons/CheckBox';
-import CheckBoxOutlineBlankIcon from '@material-ui/icons/CheckBoxOutlineBlank';
+import RadioButtonCheckedIcon from '@material-ui/icons/RadioButtonChecked';
+import RadioButtonUncheckedIcon from '@material-ui/icons/RadioButtonUnchecked';
 import HelpOutlineIcon from '@material-ui/icons/HelpOutline';
 import ReportProblemOutlinedIcon from '@material-ui/icons/ReportProblemOutlined';
 import { z } from 'zod';
@@ -84,7 +84,7 @@ const useStyles = makeStyles(theme => ({
     '&.Mui-disabled': { opacity: 0.5 },
   },
   rowLabel: { fontWeight: 500 },
-  // A suggestion to tick: the box first, then the words.
+  // A suggestion to pick: the radio first, then the words.
   rowTick: { justifyContent: 'flex-start' },
   rowOn: { backgroundColor: alpha(theme.palette.primary.main, 0.16) },
   chips: { display: 'flex', flexWrap: 'wrap', gap: theme.spacing(1) },
@@ -206,8 +206,8 @@ export const PickRow = createComponentImplementation(
         {props.label}
       </Typography>
     );
-    // With the drawer's message box a suggestion is ticked, not sent: the
-    // box's Send sends every ticked one with what the user typed.
+    // With the drawer's message box a suggestion is picked, not sent: one
+    // at a time, sent by the box's Send with what the user typed.
     if (composer && text) {
       const on = composer.picked.includes(text);
       return (
@@ -215,15 +215,15 @@ export const PickRow = createComponentImplementation(
           className={`${classes.row} ${classes.rowTick} ${
             on ? classes.rowOn : ''
           }`}
-          role="checkbox"
+          role="radio"
           aria-checked={on}
           disabled={disabled}
           onClick={() => composer.toggle(text, String(props.label ?? text))}
         >
           {on ? (
-            <CheckBoxIcon aria-hidden="true" />
+            <RadioButtonCheckedIcon aria-hidden="true" />
           ) : (
-            <CheckBoxOutlineBlankIcon aria-hidden="true" />
+            <RadioButtonUncheckedIcon aria-hidden="true" />
           )}
           {label}
         </ButtonBase>

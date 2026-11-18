@@ -528,8 +528,9 @@ export const AssistantChatDrawer = ({
   // A card's hint for what to type next ("Type your own"); cleared once a
   // message is sent.
   const [composerHint, setComposerHint] = useState<string | null>(null);
-  // Suggestions ticked on a check authoring card, shown above the message
-  // box and sent with what is typed there; cleared once a message is sent.
+  // The suggestion picked on a check authoring card (one at a time), shown
+  // above the message box and sent with what is typed there; cleared once a
+  // message is sent.
   const [picks, setPicks] = useState<{ text: string; label: string }[]>([]);
   const [streaming, setStreaming] = useState<string>('');
   const [toolStatus, setToolStatus] = useState<string | null>(null);
@@ -587,11 +588,11 @@ export const AssistantChatDrawer = ({
               composerRef.current?.focus();
             },
             picked: picks.map(pick => pick.text),
+            // One suggestion at a time: a pick replaces the last one, and
+            // picking it again takes it back.
             toggle: (text, label) =>
               setPicks(prev =>
-                prev.some(pick => pick.text === text)
-                  ? prev.filter(pick => pick.text !== text)
-                  : [...prev, { text, label }],
+                prev.some(pick => pick.text === text) ? [] : [{ text, label }],
               ),
           }
         : undefined,
@@ -881,7 +882,7 @@ export const AssistantChatDrawer = ({
     [api, isSending, messageHistory, scope],
   );
 
-  // The ticked suggestions, then what is typed, as one message.
+  // The picked suggestion, then what is typed, as one message.
   const handleSend = useCallback(async () => {
     const value = [...picks.map(pick => pick.text), input.trim()]
       .map(part => part.replace(/[.\s]+$/, ''))

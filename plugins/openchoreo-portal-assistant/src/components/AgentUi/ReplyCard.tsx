@@ -20,7 +20,7 @@ import { AgentUiComposerContext } from './context';
  * answer is sent as the user's next message.
  *
  * With the drawer's message box (a check authoring chat), the answers are
- * suggestions to tick: any number, sent with the box's one Send.
+ * suggestions to pick, one at a time, sent with the box's one Send.
  */
 
 export const ReplyCardApi = {
@@ -123,7 +123,7 @@ export const ReplyCard = createComponentImplementation(
           >
             <span className={cardClasses.sectionLabel}>
               {composer
-                ? 'Choose any, then Send'
+                ? 'Choose one, then Send'
                 : props.choicesLabel ?? 'Pick one'}
             </span>
             {choices}

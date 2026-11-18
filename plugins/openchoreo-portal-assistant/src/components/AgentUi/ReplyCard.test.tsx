@@ -185,10 +185,10 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
 
   it('ticks a suggestion instead of sending it', async () => {
     const { card, composer, onAction } = await open();
-    expect(within(card).getByText('Choose any, then Send')).toBeInTheDocument();
+    expect(within(card).getByText('Choose one, then Send')).toBeInTheDocument();
 
     await click(
-      within(card).getByRole('checkbox', { name: 'Require 2 approvals' }),
+      within(card).getByRole('radio', { name: 'Require 2 approvals' }),
     );
 
     expect(composer.toggle).toHaveBeenCalledWith(
@@ -209,10 +209,10 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     const { card } = await open(['Also require status checks']);
 
     expect(
-      within(card).getByRole('checkbox', { name: 'Require status checks' }),
+      within(card).getByRole('radio', { name: 'Require status checks' }),
     ).toHaveAttribute('aria-checked', 'true');
     expect(
-      within(card).getByRole('checkbox', { name: 'Require 2 approvals' }),
+      within(card).getByRole('radio', { name: 'Require 2 approvals' }),
     ).toHaveAttribute('aria-checked', 'false');
   });
 });

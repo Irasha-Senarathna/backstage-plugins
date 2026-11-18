@@ -1736,7 +1736,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       name: 'Let’s write your first check',
     });
     fireEvent.click(
-      within(welcome).getByRole('checkbox', {
+      within(welcome).getByRole('radio', {
         name: 'Guide me through creating my first check',
       }),
     );
@@ -1783,7 +1783,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     const intro = screen.getByRole('group', { name: 'Edit this check' });
     expect(within(intro).getByText('Current rule')).toBeInTheDocument();
     expect(within(intro).getByText('2 or more')).toBeInTheDocument();
-    expect(within(intro).getAllByRole('checkbox')).toHaveLength(2);
+    expect(within(intro).getAllByRole('radio')).toHaveLength(2);
     expect(
       within(intro).getByRole('button', { name: 'Type your own' }),
     ).toBeEnabled();
@@ -1793,9 +1793,21 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(screen.queryByRole('status', { name: 'One moment…' })).toBeNull();
     expect(withWelcome.streamWelcome).not.toHaveBeenCalled();
 
+    // One at a time: a second pick replaces the first.
     fireEvent.click(
-      within(intro).getByRole('checkbox', { name: 'How can I improve this?' }),
+      within(intro).getByRole('radio', { name: 'Explain this rule' }),
     );
+    fireEvent.click(
+      within(intro).getByRole('radio', { name: 'How can I improve this?' }),
+    );
+    expect(
+      within(intro).getByRole('radio', { name: 'Explain this rule' }),
+    ).toHaveAttribute('aria-checked', 'false');
+    expect(
+      within(
+        screen.getByRole('list', { name: 'Suggestions to send' }),
+      ).getAllByRole('listitem'),
+    ).toHaveLength(1);
     const box = screen.getByPlaceholderText(
       'Add your own requirements (optional), then Send',
     );
