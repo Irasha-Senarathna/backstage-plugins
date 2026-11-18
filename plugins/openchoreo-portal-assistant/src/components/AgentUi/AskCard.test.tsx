@@ -311,12 +311,7 @@ describe('AskCard for options in words', () => {
 
 describe('AskCard with the drawer’s message box', () => {
   const open = async () => {
-    const composer = {
-      write: jest.fn(),
-      focus: jest.fn(),
-      picked: [],
-      toggle: jest.fn(),
-    };
+    const composer = { write: jest.fn(), focus: jest.fn() };
     const onAction = jest.fn();
     render(
       <AgentUi

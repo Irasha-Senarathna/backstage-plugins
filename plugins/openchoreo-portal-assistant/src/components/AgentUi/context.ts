@@ -30,16 +30,12 @@ export const AgentUiMarkdown = createContext<
  * The drawer's one message box, for the cards of a check authoring chat, so
  * a card never needs its own text box or Send: `write` puts text in it
  * (what a card's value editors would send), `focus` moves the cursor there
- * with a hint for what to type, keeping what is already typed. A suggestion
- * is picked (`toggle`, one at a time) rather than sent: the box shows it
- * above what is typed (`picked`, by text) and its Send sends it with that. Without it
- * a card keeps its own box, and a suggestion is sent when clicked.
+ * with a hint for what to type, keeping what is already typed. Without it
+ * a card keeps its own box. A suggestion is sent when clicked either way.
  */
 export type AgentUiComposer = {
   write: (text: string) => void;
   focus: (hint?: string) => void;
-  picked: string[];
-  toggle: (text: string, label: string) => void;
 };
 export const AgentUiComposerContext = createContext<
   AgentUiComposer | undefined

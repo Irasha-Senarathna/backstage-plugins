@@ -162,13 +162,8 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     },
   };
 
-  const open = async (picked: string[] = []) => {
-    const composer = {
-      write: jest.fn(),
-      focus: jest.fn(),
-      picked,
-      toggle: jest.fn(),
-    };
+  const open = async () => {
+    const composer = { write: jest.fn(), focus: jest.fn() };
     const onAction = jest.fn();
     render(
       <AgentUi
@@ -183,36 +178,20 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     return { card, composer, onAction };
   };
 
-  it('ticks a suggestion instead of sending it', async () => {
+  it('sends a suggestion at once when clicked, with an arrow', async () => {
     const { card, composer, onAction } = await open();
-    expect(within(card).getByText('Choose one, then Send')).toBeInTheDocument();
 
     await click(
-      within(card).getByRole('radio', { name: 'Require 2 approvals' }),
+      within(card).getByRole('button', { name: 'Require 2 approvals' }),
     );
 
-    expect(composer.toggle).toHaveBeenCalledWith(
-      'Also require 2 approving reviews',
-      'Require 2 approvals',
+    await waitFor(() =>
+      expect(onAction).toHaveBeenCalledWith('Also require 2 approving reviews'),
     );
-    expect(onAction).not.toHaveBeenCalled();
     expect(composer.write).not.toHaveBeenCalled();
-    expect(
-      within(card).queryByRole('button', { name: /before sending/ }),
-    ).toBeNull();
+    expect(within(card).queryByRole('radio')).toBeNull();
     expect(
       within(card).getByRole('button', { name: 'Type your own' }),
     ).toBeInTheDocument();
-  });
-
-  it('shows the suggestions already ticked', async () => {
-    const { card } = await open(['Also require status checks']);
-
-    expect(
-      within(card).getByRole('radio', { name: 'Require status checks' }),
-    ).toHaveAttribute('aria-checked', 'true');
-    expect(
-      within(card).getByRole('radio', { name: 'Require 2 approvals' }),
-    ).toHaveAttribute('aria-checked', 'false');
   });
 });

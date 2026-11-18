@@ -12,7 +12,6 @@ import {
   Tooltip,
   Typography,
 } from '@material-ui/core';
-import CheckIcon from '@material-ui/icons/Check';
 import CloseIcon from '@material-ui/icons/Close';
 import SendIcon from '@material-ui/icons/Send';
 import StopIcon from '@material-ui/icons/Stop';
@@ -528,10 +527,6 @@ export const AssistantChatDrawer = ({
   // A card's hint for what to type next ("Type your own"); cleared once a
   // message is sent.
   const [composerHint, setComposerHint] = useState<string | null>(null);
-  // The suggestion picked on a check authoring card (one at a time), shown
-  // above the message box and sent with what is typed there; cleared once a
-  // message is sent.
-  const [picks, setPicks] = useState<{ text: string; label: string }[]>([]);
   const [streaming, setStreaming] = useState<string>('');
   const [toolStatus, setToolStatus] = useState<string | null>(null);
   // What the turn in flight has done so far, for the live progress card of
@@ -587,16 +582,9 @@ export const AssistantChatDrawer = ({
               setComposerHint(hint || null);
               composerRef.current?.focus();
             },
-            picked: picks.map(pick => pick.text),
-            // One suggestion at a time: a pick replaces the last one, and
-            // picking it again takes it back.
-            toggle: (text, label) =>
-              setPicks(prev =>
-                prev.some(pick => pick.text === text) ? [] : [{ text, label }],
-              ),
           }
         : undefined,
-    [scope.caseType, picks],
+    [scope.caseType],
   );
 
   // Helpers — derive text-only ChatMessage history (what the backend wants)
@@ -651,7 +639,6 @@ export const AssistantChatDrawer = ({
     setToolStatus(null);
     setProgress(null);
     setComposerHint(null);
-    setPicks([]);
     setExperience(undefined);
     setPickedWords(undefined);
     setError(null);
@@ -882,16 +869,11 @@ export const AssistantChatDrawer = ({
     [api, isSending, messageHistory, scope],
   );
 
-  // The picked suggestion, then what is typed, as one message.
   const handleSend = useCallback(async () => {
-    const value = [...picks.map(pick => pick.text), input.trim()]
-      .map(part => part.replace(/[.\s]+$/, ''))
-      .filter(Boolean)
-      .join('. ');
+    const value = input;
     setInput('');
-    setPicks([]);
     await sendMessage(value);
-  }, [input, picks, sendMessage]);
+  }, [input, sendMessage]);
 
   // Click handler for the empty-state suggestion chips. Sends the
   // chosen prompt immediately — the chips themselves are pre-vetted
@@ -1723,40 +1705,13 @@ export const AssistantChatDrawer = ({
       </div>
 
       <Box className={classes.composer}>
-        {picks.length > 0 && (
-          <Box
-            className={classes.picks}
-            role="list"
-            aria-label="Suggestions to send"
-          >
-            {picks.map(pick => (
-              <Chip
-                key={pick.text}
-                role="listitem"
-                size="small"
-                color="primary"
-                variant="outlined"
-                icon={<CheckIcon />}
-                label={pick.label}
-                title={pick.text}
-                disabled={isSending}
-                onDelete={() => composer?.toggle(pick.text, pick.label)}
-              />
-            ))}
-          </Box>
-        )}
         <TextField
           fullWidth
           multiline
           maxRows={4}
           variant="outlined"
           size="small"
-          placeholder={
-            composerHint ||
-            (picks.length > 0
-              ? 'Add your own requirements (optional), then Send'
-              : 'Message Portal Assistant')
-          }
+          placeholder={composerHint || 'Message Portal Assistant'}
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
@@ -1777,7 +1732,7 @@ export const AssistantChatDrawer = ({
                       <IconButton
                         size="small"
                         onClick={handleSend}
-                        disabled={!input.trim() && picks.length === 0}
+                        disabled={!input.trim()}
                       >
                         <SendIcon fontSize="small" />
                       </IconButton>

@@ -4,15 +4,13 @@ import ButtonBase from '@material-ui/core/ButtonBase';
 import Typography from '@material-ui/core/Typography';
 import { alpha, makeStyles } from '@material-ui/core/styles';
 import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
-import RadioButtonCheckedIcon from '@material-ui/icons/RadioButtonChecked';
-import RadioButtonUncheckedIcon from '@material-ui/icons/RadioButtonUnchecked';
 import HelpOutlineIcon from '@material-ui/icons/HelpOutline';
 import ReportProblemOutlinedIcon from '@material-ui/icons/ReportProblemOutlined';
 import { z } from 'zod';
 import { createComponentImplementation } from '@a2ui/react';
 import { CommonSchemas } from '@a2ui/web_core/v1_0';
 import { children, useCardStyles, type ChildRef } from './cardStyles';
-import { AgentUiComposerContext, AgentUiDisabled } from './context';
+import { AgentUiDisabled } from './context';
 
 /**
  * A check authoring reply that drafts no rule — no fact measures what was
@@ -44,7 +42,7 @@ export const PickRowApi = {
   name: 'PickRow',
   schema: z.object({
     label: CommonSchemas.DynamicString,
-    // What a click sends, for a check authoring chat to tick it instead.
+    // What a click sends (also in the action).
     text: z.string().optional(),
     action: CommonSchemas.Action,
   }),
@@ -84,9 +82,6 @@ const useStyles = makeStyles(theme => ({
     '&.Mui-disabled': { opacity: 0.5 },
   },
   rowLabel: { fontWeight: 500 },
-  // A suggestion to pick: the radio first, then the words.
-  rowTick: { justifyContent: 'flex-start' },
-  rowOn: { backgroundColor: alpha(theme.palette.primary.main, 0.16) },
   chips: { display: 'flex', flexWrap: 'wrap', gap: theme.spacing(1) },
   chip: {
     padding: theme.spacing(0.5, 1.5),
@@ -199,36 +194,12 @@ export const PickRow = createComponentImplementation(
   ({ props }) => {
     const classes = useStyles();
     const disabled = useContext(AgentUiDisabled);
-    const composer = useContext(AgentUiComposerContext);
-    const text = props.text ?? '';
     const label = (
       <Typography variant="body2" component="span" className={classes.rowLabel}>
         {props.label}
       </Typography>
     );
-    // With the drawer's message box a suggestion is picked, not sent: one
-    // at a time, sent by the box's Send with what the user typed.
-    if (composer && text) {
-      const on = composer.picked.includes(text);
-      return (
-        <ButtonBase
-          className={`${classes.row} ${classes.rowTick} ${
-            on ? classes.rowOn : ''
-          }`}
-          role="radio"
-          aria-checked={on}
-          disabled={disabled}
-          onClick={() => composer.toggle(text, String(props.label ?? text))}
-        >
-          {on ? (
-            <RadioButtonCheckedIcon aria-hidden="true" />
-          ) : (
-            <RadioButtonUncheckedIcon aria-hidden="true" />
-          )}
-          {label}
-        </ButtonBase>
-      );
-    }
+    // A click sends the suggestion at once, as the user's next message.
     return (
       <ButtonBase
         className={classes.row}
