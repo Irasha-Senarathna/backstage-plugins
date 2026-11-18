@@ -48,6 +48,7 @@ import {
 import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
+import { editCheckIntro } from './editCheckIntro';
 import {
   EXPERIENCE_LEVELS,
   ExperiencePicker,
@@ -396,7 +397,17 @@ export const AssistantChatDrawer = ({
     [baseScope, savedCheck],
   );
 
-  // A check authoring chat opens with the level picker, in the agent's own
+  // "Edit with AI" opens with an intro to the check instead: its current
+  // rule and two questions, drawn by the drawer (editCheckIntro). It is
+  // worked out from the scope, never sent to the agent, and survives Clear.
+  const editIntro = useMemo(
+    () =>
+      baseScope.caseType === 'check_authoring' && baseScope.checkId
+        ? editCheckIntro(baseScope)
+        : undefined,
+    [baseScope],
+  );
+  // A new check's chat opens with the level picker, in the agent's own
   // words (api.streamWelcome, before a level; the built-in words only if
   // they don't come). Picking a level sends its message, and the agent's
   // reply is the welcome for that level — an ordinary turn of the chat.
@@ -418,6 +429,7 @@ export const AssistantChatDrawer = ({
       baseScope.caseType !== 'check_authoring' ||
       // Once a level is picked the welcome is the reply to its message.
       baseScope.experience ||
+      baseScope.checkId ||
       !streamWelcome ||
       welcomeFor.current === baseScope
     ) {
@@ -452,6 +464,7 @@ export const AssistantChatDrawer = ({
   const welcomeLoading =
     baseScope.caseType === 'check_authoring' &&
     !baseScope.experience &&
+    !baseScope.checkId &&
     !!api.streamWelcome &&
     aiWelcome?.scope !== baseScope &&
     welcomeFailed !== baseScope;
@@ -1102,8 +1115,21 @@ export const AssistantChatDrawer = ({
                 </Box>
               )}
 
+            {editIntro && (
+              <Box className={`${classes.message} ${classes.assistant}`}>
+                <AgentUi
+                  messages={editIntro}
+                  // Like the agent's cards: answerable until the chat moves on.
+                  disabled={isSending || timeline.length > 0}
+                  onAction={text => sendMessage(text)}
+                  composer={composer}
+                />
+              </Box>
+            )}
+
             {/* Stays at the top of the chat once a level is picked. */}
             {baseScope.caseType === 'check_authoring' &&
+              !editIntro &&
               (experience || (!welcomeLoading && timeline.length === 0)) && (
                 <Box className={`${classes.message} ${classes.assistant}`}>
                   <ExperiencePicker

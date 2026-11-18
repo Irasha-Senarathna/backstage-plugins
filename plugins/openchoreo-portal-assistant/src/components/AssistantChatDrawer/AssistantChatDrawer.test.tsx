@@ -1760,7 +1760,8 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(screen.queryByRole('button', { name: /^Experience:/ })).toBeNull();
   });
 
-  it('asks an edit chat’s level the same way, for the check', async () => {
+  it('opens an edit chat with the check’s intro, not the level picker', async () => {
+    withWelcome.streamWelcome = jest.fn().mockResolvedValue(undefined);
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -1768,17 +1769,47 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
           caseType: 'check_authoring',
           checkId: 'abc-123',
           checkName: 'Require reviews',
+          currentRule: JSON.stringify({
+            all: [
+              {
+                fact: 'githubRequiredApprovingReviewCount',
+                operator: 'greaterThanInclusive',
+                value: 2,
+              },
+            ],
+          }),
         }}
       />,
     );
 
-    fireEvent.click(screen.getByText('Expert'));
+    const intro = screen.getByRole('group', { name: 'Edit this check' });
+    expect(within(intro).getByText('Current rule')).toBeInTheDocument();
+    expect(within(intro).getByText('2 or more')).toBeInTheDocument();
+    expect(within(intro).getAllByRole('checkbox')).toHaveLength(2);
+    expect(
+      within(intro).getByRole('button', { name: 'Type your own' }),
+    ).toBeEnabled();
+    expect(
+      screen.queryByRole('group', { name: 'How would you like to work?' }),
+    ).toBeNull();
+    expect(screen.queryByRole('status', { name: 'Getting ready' })).toBeNull();
+    expect(withWelcome.streamWelcome).not.toHaveBeenCalled();
 
-    expect(holder.lastRequest?.scope).toMatchObject({
-      checkId: 'abc-123',
-      experience: 'expert',
-      welcome: true,
+    fireEvent.click(
+      within(intro).getByRole('checkbox', { name: 'How can I improve this?' }),
+    );
+    const box = screen.getByPlaceholderText(
+      'Add your own requirements (optional), then Send',
+    );
+    await act(async () => {
+      fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' });
     });
+
+    expect(holder.lastRequest?.messages).toEqual([
+      { role: 'user', content: 'How can I improve this?' },
+    ]);
+    expect(holder.lastRequest?.scope).toMatchObject({ checkId: 'abc-123' });
+    expect(holder.lastRequest?.scope).not.toHaveProperty('welcome');
   });
 
   it('asks again after Clear, and when opened again for a new chat', async () => {
