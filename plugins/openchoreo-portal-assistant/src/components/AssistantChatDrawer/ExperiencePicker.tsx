@@ -3,30 +3,41 @@ import ButtonBase from '@material-ui/core/ButtonBase';
 import Typography from '@material-ui/core/Typography';
 import { alpha, makeStyles } from '@material-ui/core/styles';
 import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
+import CheckCircleIcon from '@material-ui/icons/CheckCircle';
 import EmojiObjectsOutlinedIcon from '@material-ui/icons/EmojiObjectsOutlined';
 import type { Experience } from '../../api/PortalAssistantApi';
 import { useCardStyles } from '../AgentUi/cardStyles';
 
-/** The levels a check authoring user picks from, in the order shown. */
+/**
+ * The levels a check authoring user picks from, in the order shown, and
+ * the message a pick sends as the chat's first: the agent answers it with
+ * the welcome for that level.
+ */
 export const EXPERIENCE_LEVELS: {
   value: Experience;
   label: string;
   description: string;
+  message: string;
 }[] = [
   {
     value: 'beginner',
     label: 'New to checks',
     description: 'Walk me through it step by step, with examples.',
+    message: "I'm new to security checks. Please guide me step by step.",
   },
   {
     value: 'intermediate',
     label: 'I know what I want',
     description: "I'll describe the rule in plain words.",
+    message:
+      'I know what I want to check. Help me write it from a plain description.',
   },
   {
     value: 'expert',
     label: 'Expert',
     description: "I'll name facts and values; keep it brief.",
+    message:
+      "I'm experienced with checks. Show me the facts and let me write rules directly.",
   },
 ];
 
@@ -88,24 +99,34 @@ const useStyles = makeStyles(theme => ({
       outlineOffset: 2,
     },
   },
+  // The level picked: kept in view, ticked; the others step back.
+  rowOn: {
+    backgroundColor: alpha(theme.palette.primary.main, 0.16),
+    '&.Mui-disabled': { color: theme.palette.text.primary },
+  },
+  rowOff: { '&.Mui-disabled': { opacity: 0.5 } },
   rowText: { display: 'grid', gap: 2 },
   rowLabel: { fontWeight: 500 },
   rowDescription: { color: theme.palette.text.secondary },
 }));
 
 /**
- * The first card of a check authoring chat when the user hasn't said how
- * much they know about checks yet. The pick lasts for that chat (Clear asks
- * again), and the
- * assistant suits its welcome and every reply to it (`scope.experience`).
+ * The first card of a check authoring chat: how much the user knows about
+ * checks. A pick sends that level's message, and the card stays at the top
+ * of the chat with the level ticked. The pick lasts for that chat (Clear
+ * asks again), and the assistant suits every reply to it
+ * (`scope.experience`).
  */
 export const ExperiencePicker = ({
   onPick,
   words,
+  selected,
 }: {
   onPick: (value: Experience) => void;
   /** The assistant's own words; the built-in ones until they arrive. */
   words?: LevelWords;
+  /** The level picked, once it is: the card is then read-only. */
+  selected?: Experience;
 }) => {
   const cardClasses = useCardStyles();
   const classes = useStyles();
@@ -128,7 +149,11 @@ export const ExperiencePicker = ({
         {EXPERIENCE_LEVELS.map(level => (
           <ButtonBase
             key={level.value}
-            className={classes.row}
+            className={`${classes.row} ${
+              selected === level.value ? classes.rowOn : classes.rowOff
+            }`}
+            disabled={!!selected}
+            aria-pressed={selected === level.value}
             onClick={() => onPick(level.value)}
           >
             <span className={classes.rowText}>
@@ -147,7 +172,11 @@ export const ExperiencePicker = ({
                 {words?.descriptions[level.value] ?? level.description}
               </Typography>
             </span>
-            <ArrowForwardIcon aria-hidden="true" />
+            {selected === level.value ? (
+              <CheckCircleIcon aria-hidden="true" />
+            ) : (
+              <ArrowForwardIcon aria-hidden="true" />
+            )}
           </ButtonBase>
         ))}
       </Box>

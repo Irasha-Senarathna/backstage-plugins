@@ -11,7 +11,6 @@ import type { StreamEvent } from '../../api/PortalAssistantApi';
 import {
   changeCards,
   messageCards,
-  replyCards,
   saveCards,
 } from '../AgentUi/changeCards.fixture';
 
@@ -103,9 +102,14 @@ function sendMessage(text: string) {
   fireEvent.keyDown(composer, { key: 'Enter', code: 'Enter' });
 }
 
-/** Answers a check authoring chat's first card: how the user wants to work. */
-function pickLevel(label = 'I know what I want') {
+/**
+ * Answers a check authoring chat's first card (how the user wants to work)
+ * and finishes the turn its message starts, as if the welcome came.
+ */
+async function pickLevel(label = 'I know what I want') {
   fireEvent.click(screen.getByText(label));
+  await fireStreamEvent({ type: 'done', message: 'Welcome!' } as StreamEvent);
+  await finishStream();
 }
 
 async function fireStreamEvent(event: StreamEvent) {
@@ -521,276 +525,6 @@ describe('AssistantChatDrawer scope plumbing', () => {
   });
 });
 
-describe('AssistantChatDrawer check_authoring welcome', () => {
-  const editScope = {
-    caseType: 'check_authoring' as const,
-    checkId: 'abc-123',
-    checkName: 'Require at least 2 approving reviews',
-    checkDescription: 'Fails if fewer than 2 approving reviews are required',
-    currentRule: JSON.stringify({
-      all: [
-        {
-          fact: 'githubRequiredApprovingReviewCount',
-          operator: 'greaterThanInclusive',
-          value: 2,
-        },
-      ],
-    }),
-    availableFactRetrievers: [
-      {
-        id: 'githubRepositoryFactRetriever',
-        facts: [
-          {
-            name: 'githubRequiredApprovingReviewCount',
-            type: 'integer',
-            description: 'Approving reviews required: on the default branch',
-          },
-        ],
-      },
-    ],
-  };
-
-  it('opens a new check chat with a welcome card instead of the generic chips', async () => {
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    pickLevel();
-
-    const card = await screen.findByRole('group', {
-      name: 'I can help you write checks',
-    });
-    expect(
-      within(card).getByText(/Scorecards checks are rules every component/),
-    ).toBeInTheDocument();
-    expect(within(card).getByText('What I can do')).toBeInTheDocument();
-    expect(within(card).getByText('Choose any, then Send')).toBeInTheDocument();
-    // The same starting questions every time for the level picked.
-    for (const question of [
-      'What security checks can I create?',
-      'Show me how to write a check using available facts',
-    ]) {
-      expect(
-        within(card).getByRole('checkbox', { name: question }),
-      ).toBeEnabled();
-    }
-    // One place to type: the drawer's box, not one in the card.
-    expect(within(card).queryByRole('textbox')).toBeNull();
-    expect(
-      within(card).getByRole('button', { name: 'Type your own' }),
-    ).toBeEnabled();
-    expect(screen.queryByText('List my components')).not.toBeInTheDocument();
-  });
-
-  it('opens "Edit with AI" with an intro to the check and questions about changing it', async () => {
-    render(<AssistantChatDrawer {...baseProps} scopeOverrides={editScope} />);
-    pickLevel();
-
-    const card = await screen.findByRole('group', { name: 'Edit this check' });
-    expect(
-      within(card).getByText('Require at least 2 approving reviews'),
-    ).toBeInTheDocument();
-    expect(
-      within(card).getByText(
-        /^Fails if fewer than 2 approving reviews are required\. I'll show you any change before it's saved\./,
-      ),
-    ).toBeInTheDocument();
-    expect(within(card).getByText('Current rule')).toBeInTheDocument();
-    expect(
-      within(card).getByText('Approving reviews required'),
-    ).toBeInTheDocument();
-    expect(within(card).getByText('2 or more')).toBeInTheDocument();
-    for (const question of [
-      'Explain what this check tests',
-      'Make this check stricter or add a condition',
-      'Suggest ways to improve this check',
-    ]) {
-      expect(
-        within(card).getByRole('checkbox', { name: question }),
-      ).toBeInTheDocument();
-    }
-    expect(within(card).getAllByRole('checkbox')).toHaveLength(3);
-    expect(
-      within(card).getByRole('button', { name: 'Type your own' }),
-    ).toBeEnabled();
-    expect(
-      within(card).queryByText('Help me write a security check'),
-    ).not.toBeInTheDocument();
-  });
-
-  it('sends the ticked questions and what is typed with one Send, then turns the welcome off', async () => {
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    pickLevel();
-
-    const card = await screen.findByRole('group', {
-      name: 'I can help you write checks',
-    });
-    fireEvent.click(
-      within(card).getByRole('checkbox', {
-        name: 'What security checks can I create?',
-      }),
-    );
-    fireEvent.click(
-      within(card).getByRole('checkbox', {
-        name: 'Show me how to write a check using available facts',
-      }),
-    );
-    // Ticked, not sent: shown above the message box, and nothing copied in.
-    expect(holder.streamChat).not.toHaveBeenCalled();
-    const ticked = screen.getByRole('list', { name: 'Suggestions to send' });
-    expect(within(ticked).getAllByRole('listitem')).toHaveLength(2);
-    const box = screen.getByPlaceholderText(
-      'Add your own requirements (optional), then Send',
-    ) as HTMLTextAreaElement;
-    expect(box.value).toBe('');
-    expect(
-      within(card).getByRole('checkbox', {
-        name: 'What security checks can I create?',
-      }),
-    ).toHaveAttribute('aria-checked', 'true');
-
-    // Untick one from the box, then send the other with what is typed.
-    fireEvent.click(
-      within(card).getByRole('checkbox', {
-        name: 'What security checks can I create?',
-      }),
-    );
-    fireEvent.change(box, { target: { value: 'About code access.' } });
-    await act(async () => {
-      fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' });
-    });
-
-    expect(holder.lastRequest?.messages).toEqual([
-      {
-        role: 'user',
-        content:
-          'Show me how to write a check using available facts. About code access',
-      },
-    ]);
-    expect(holder.lastRequest?.scope?.caseType).toBe('check_authoring');
-    expect(
-      screen.queryByRole('list', { name: 'Suggestions to send' }),
-    ).toBeNull();
-    await fireStreamEvent({
-      type: 'done',
-      message: 'GitHub repository facts.',
-    } as StreamEvent);
-    await finishStream();
-
-    expect(
-      within(card).getByRole('checkbox', {
-        name: 'Show me how to write a check using available facts',
-      }),
-    ).toBeDisabled();
-    expect(
-      within(card).getByRole('button', { name: 'Type your own' }),
-    ).toBeDisabled();
-  });
-
-  it('sends one ticked suggestion with Send alone', async () => {
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    pickLevel();
-
-    const card = await screen.findByRole('group', {
-      name: 'I can help you write checks',
-    });
-    fireEvent.click(
-      within(card).getByRole('checkbox', {
-        name: 'Show me how to write a check using available facts',
-      }),
-    );
-    const box = screen.getByPlaceholderText(
-      'Add your own requirements (optional), then Send',
-    );
-    await act(async () => {
-      fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' });
-    });
-
-    expect(holder.lastRequest?.messages).toEqual([
-      {
-        role: 'user',
-        content: 'Show me how to write a check using available facts',
-      },
-    ]);
-  });
-
-  it('points "Type your own" to the message box, with a hint, and sends from there', async () => {
-    render(<AssistantChatDrawer {...baseProps} scopeOverrides={editScope} />);
-    pickLevel();
-
-    const card = await screen.findByRole('group', { name: 'Edit this check' });
-    await act(async () => {
-      fireEvent.click(
-        within(card).getByRole('button', { name: 'Type your own' }),
-      );
-    });
-
-    const composer = screen.getByPlaceholderText('Or describe your own change');
-    expect(composer).toHaveFocus();
-    fireEvent.change(composer, { target: { value: 'Make it 3' } });
-    fireEvent.keyDown(composer, { key: 'Enter', code: 'Enter' });
-
-    expect(holder.lastRequest?.messages).toEqual([
-      { role: 'user', content: 'Make it 3' },
-    ]);
-    // The hint was for that answer only.
-    expect(
-      screen.getByPlaceholderText(/message portal assistant/i),
-    ).toBeInTheDocument();
-  });
-
-  it('shows the welcome again, answerable, after Clear', async () => {
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    pickLevel();
-    sendMessage('hello');
-    await fireStreamEvent({ type: 'done', message: 'Hi!' } as StreamEvent);
-    await finishStream();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
-
-    // A new chat: the level is asked again.
-    expect(
-      screen.getByRole('group', { name: 'How would you like to work?' }),
-    ).toBeInTheDocument();
-    pickLevel();
-    const card = await screen.findByRole('group', {
-      name: 'I can help you write checks',
-    });
-    expect(
-      within(card).getByRole('checkbox', {
-        name: 'Show me how to write a check using available facts',
-      }),
-    ).toBeEnabled();
-    expect(screen.queryByText('Hi!')).not.toBeInTheDocument();
-  });
-
-  it('keeps the generic chips when there is no case type', () => {
-    render(<AssistantChatDrawer {...baseProps} />);
-
-    expect(screen.getByText('List my components')).toBeInTheDocument();
-    expect(
-      screen.queryByText('Help me write a security check'),
-    ).not.toBeInTheDocument();
-  });
-});
-
 describe('AssistantChatDrawer check_authoring replies', () => {
   it('keeps the text around the rule in an edit-check reply (no "Name:" line)', async () => {
     render(
@@ -1121,7 +855,7 @@ describe('AssistantChatDrawer after a save', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
-    pickLevel();
+    await pickLevel();
     await draftTurn('Repos must not be archived', 't1');
 
     await act(async () => {
@@ -1138,9 +872,9 @@ describe('AssistantChatDrawer after a save', () => {
       screen.queryByRole('textbox', { name: 'Component to test on' }),
     ).toBeNull();
     expect(screen.queryByText(/try it on a component/i)).toBeNull();
-    // The welcome stays the one the chat opened with.
+    // The level picker stays at the top, as the chat opened with it.
     expect(
-      screen.getByRole('group', { name: 'I can help you write checks' }),
+      screen.getByRole('group', { name: 'How would you like to work?' }),
     ).toBeInTheDocument();
 
     // The user can still ask for one.
@@ -1148,6 +882,12 @@ describe('AssistantChatDrawer after a save', () => {
 
     // The follow-up is never sent to the agent.
     expect(holder.lastRequest?.messages).toEqual([
+      {
+        role: 'user',
+        content:
+          'I know what I want to check. Help me write it from a plain description.',
+      },
+      { role: 'assistant', content: 'Welcome!' },
       { role: 'user', content: 'Repos must not be archived' },
       { role: 'assistant', content: 'Name: Repo not archived' },
       { role: 'user', content: 'Test it on component:default/order-api' },
@@ -1776,275 +1516,6 @@ describe('AssistantChatDrawer hand-off from the live progress card', () => {
   });
 });
 
-describe('AssistantChatDrawer welcome written by the assistant', () => {
-  const withWelcome = mockApi as unknown as {
-    streamWelcome?: jest.Mock;
-  };
-
-  afterEach(() => {
-    delete withWelcome.streamWelcome;
-  });
-
-  it('shows "Getting ready", never the built-in welcome, until the assistant’s own arrives', async () => {
-    withWelcome.streamWelcome = jest
-      .fn()
-      .mockResolvedValueOnce(undefined)
-      .mockResolvedValue([replyCards.answer]);
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    await screen.findByRole('group', { name: 'How would you like to work?' });
-    pickLevel();
-
-    expect(
-      screen.getByRole('status', { name: 'Getting ready' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('group', { name: 'I can help you write checks' }),
-    ).toBeNull();
-    expect(
-      await screen.findByRole('group', { name: 'What this check does' }),
-    ).toBeInTheDocument();
-    expect(screen.queryByRole('status', { name: 'Getting ready' })).toBeNull();
-    // Once for the opening that asks the level, once for the welcome.
-    expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(2);
-    expect(withWelcome.streamWelcome.mock.calls[1][0]).toMatchObject({
-      caseType: 'check_authoring',
-      experience: 'intermediate',
-    });
-    // Not part of the chat.
-    expect(holder.streamChat).not.toHaveBeenCalled();
-  });
-
-  it('shows the built-in welcome only when the assistant sends none', async () => {
-    withWelcome.streamWelcome = jest.fn().mockResolvedValue(undefined);
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    await screen.findByRole('group', { name: 'How would you like to work?' });
-    pickLevel();
-
-    expect(
-      await screen.findByRole('group', { name: 'I can help you write checks' }),
-    ).toBeInTheDocument();
-  });
-
-  it('asks for no welcome in other chats, or while the drawer is closed', () => {
-    withWelcome.streamWelcome = jest.fn().mockResolvedValue(undefined);
-    const { unmount } = render(<AssistantChatDrawer {...baseProps} />);
-    unmount();
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        open={false}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-
-    expect(withWelcome.streamWelcome).not.toHaveBeenCalled();
-  });
-});
-
-describe('AssistantChatDrawer experience level', () => {
-  const withWelcome = mockApi as unknown as {
-    streamWelcome?: jest.Mock;
-  };
-
-  afterEach(() => {
-    delete withWelcome.streamWelcome;
-  });
-
-  it('asks a new check chat how the user wants to work before the welcome', async () => {
-    withWelcome.streamWelcome = jest.fn().mockResolvedValue(undefined);
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-
-    // While the assistant writes: "Getting ready", no built-in words and
-    // none of the general chat's suggestions.
-    expect(
-      screen.getByRole('status', { name: 'Getting ready' }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText('Setting up your check assistant'),
-    ).toBeInTheDocument();
-    expect(screen.queryByText('List my components')).toBeNull();
-    // It sent none: the built-in words, then.
-    const picker = await screen.findByRole('group', {
-      name: 'How would you like to work?',
-    });
-    expect(
-      screen.queryByRole('group', { name: 'I can help you write checks' }),
-    ).toBeNull();
-    // The opening that asks for the level: no level in the scope yet.
-    await waitFor(() =>
-      expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(1),
-    );
-    expect(withWelcome.streamWelcome.mock.calls[0][0]).not.toHaveProperty(
-      'experience',
-    );
-
-    fireEvent.click(within(picker).getByText('New to checks'));
-
-    expect(
-      screen.queryByRole('group', { name: 'How would you like to work?' }),
-    ).toBeNull();
-    expect(
-      await screen.findByRole('group', { name: 'I can help you write checks' }),
-    ).toBeInTheDocument();
-    await waitFor(() =>
-      expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(2),
-    );
-    expect(withWelcome.streamWelcome.mock.calls[1][0]).toMatchObject({
-      experience: 'beginner',
-    });
-  });
-
-  it('shows the assistant’s own words on the level picker', async () => {
-    withWelcome.streamWelcome = jest.fn().mockResolvedValue([
-      {
-        version: '1.0',
-        createSurface: {
-          surfaceId: 'reply-levels',
-          catalogId: 'openchoreo.dev:portal-assistant/v1',
-          components: [
-            {
-              id: 'root',
-              component: 'ReplyCard',
-              title: 'Let’s build a check',
-              summary:
-                'Tell me a rule; I’ll make it a check. How shall we work?',
-              sections: ['levels'],
-              choices: [],
-              answer: [],
-            },
-            {
-              id: 'levels',
-              component: 'ReplySection',
-              label: 'Ways to work',
-              lines: ['level_0', 'level_1', 'level_2'],
-            },
-            {
-              id: 'level_0',
-              component: 'ReplyLine',
-              label: 'New to checks',
-              value: 'Walk me through it, with examples',
-            },
-            {
-              id: 'level_1',
-              component: 'ReplyLine',
-              label: 'I know what I want',
-              value: '',
-            },
-            {
-              id: 'level_2',
-              component: 'ReplyLine',
-              label: 'Expert',
-              value: 'Keep it short, I name the facts',
-            },
-          ],
-        },
-      },
-    ]);
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-
-    const picker = await screen.findByRole('group', {
-      name: 'Let’s build a check',
-    });
-    expect(
-      within(picker).getByText(
-        'Tell me a rule; I’ll make it a check. How shall we work?',
-      ),
-    ).toBeInTheDocument();
-    expect(
-      within(picker).getByText('Keep it short, I name the facts'),
-    ).toBeInTheDocument();
-    // A level it left out keeps the built-in words.
-    expect(
-      within(picker).getByText("I'll describe the rule in plain words."),
-    ).toBeInTheDocument();
-
-    fireEvent.click(within(picker).getByText('Expert'));
-    expect(withWelcome.streamWelcome.mock.calls[1][0]).toMatchObject({
-      experience: 'expert',
-    });
-  });
-
-  it('asks again when the drawer is opened for a new chat', () => {
-    const { rerender } = render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    pickLevel('Expert');
-    rerender(
-      <AssistantChatDrawer
-        {...baseProps}
-        open={false}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    rerender(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-
-    expect(
-      screen.getByRole('group', { name: 'How would you like to work?' }),
-    ).toBeInTheDocument();
-  });
-
-  it('sends the level with every turn, with no level menu in the header', async () => {
-    render(
-      <AssistantChatDrawer
-        {...baseProps}
-        scopeOverrides={{ caseType: 'check_authoring' }}
-      />,
-    );
-    pickLevel();
-
-    expect(
-      screen.queryByRole('group', { name: 'How would you like to work?' }),
-    ).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Experience:/ })).toBeNull();
-
-    sendMessage('Repos must be private');
-    await waitFor(() => expect(holder.streamChat).toHaveBeenCalled());
-    expect(holder.lastRequest?.scope).toMatchObject({
-      experience: 'intermediate',
-    });
-  });
-
-  it('leaves other chats alone', async () => {
-    render(<AssistantChatDrawer {...baseProps} />);
-
-    expect(
-      screen.queryByRole('group', { name: 'How would you like to work?' }),
-    ).toBeNull();
-    expect(screen.queryByRole('button', { name: /^Experience:/ })).toBeNull();
-    sendMessage('Why did my build fail?');
-    await waitFor(() => expect(holder.streamChat).toHaveBeenCalled());
-    expect(holder.lastRequest?.scope).not.toHaveProperty('experience');
-  });
-});
-
 describe('AssistantChatDrawer save card, test first', () => {
   it('offers the test or Skip first, and the save buttons with the next card', async () => {
     render(<AssistantChatDrawer {...baseProps} />);
@@ -2085,5 +1556,276 @@ describe('AssistantChatDrawer save card, test first', () => {
       role: 'user',
       content: 'Skip the test',
     });
+  });
+});
+
+describe('AssistantChatDrawer check authoring level and welcome', () => {
+  const withWelcome = mockApi as unknown as {
+    streamWelcome?: jest.Mock;
+  };
+
+  afterEach(() => {
+    delete withWelcome.streamWelcome;
+  });
+
+  const levelsSurface = {
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'reply-levels',
+      catalogId: 'openchoreo.dev:portal-assistant/v1',
+      components: [
+        {
+          id: 'root',
+          component: 'ReplyCard',
+          title: 'Let’s build a check',
+          summary: 'Tell me a rule; I’ll make it a check. How shall we work?',
+          sections: ['levels'],
+          choices: [],
+          answer: [],
+        },
+        {
+          id: 'levels',
+          component: 'ReplySection',
+          label: 'Ways to work',
+          lines: ['level_0', 'level_1', 'level_2'],
+        },
+        {
+          id: 'level_0',
+          component: 'ReplyLine',
+          label: 'New to checks',
+          value: 'Walk me through it, with examples',
+        },
+        {
+          id: 'level_1',
+          component: 'ReplyLine',
+          label: 'I know what I want',
+          value: '',
+        },
+        {
+          id: 'level_2',
+          component: 'ReplyLine',
+          label: 'Expert',
+          value: 'Keep it short, I name the facts',
+        },
+      ],
+    },
+  };
+
+  const welcomeSurface = {
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'reply-welcome',
+      catalogId: 'openchoreo.dev:portal-assistant/v1',
+      components: [
+        {
+          id: 'root',
+          component: 'ReplyCard',
+          title: 'Let’s write your first check',
+          summary: 'A check is a rule every component is tested against.',
+          sections: [],
+          choices: ['choice_0', 'choice_1'],
+          answer: [],
+        },
+        ...[
+          'Help me understand security checks',
+          'Guide me through creating my first check',
+        ].map((text, i) => ({
+          id: `choice_${i}`,
+          component: 'PickRow',
+          label: text,
+          text,
+          action: { event: { name: 'pick_choice', userMessage: text } },
+        })),
+      ],
+    },
+  };
+
+  it('opens with the level picker in the assistant’s words, after "Getting ready"', async () => {
+    withWelcome.streamWelcome = jest.fn().mockResolvedValue([levelsSurface]);
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    // While the assistant writes: no built-in words, no general chips.
+    expect(
+      screen.getByRole('status', { name: 'Getting ready' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Setting up your check assistant'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('List my components')).toBeNull();
+
+    const picker = await screen.findByRole('group', {
+      name: 'Let’s build a check',
+    });
+    expect(
+      within(picker).getByText('Keep it short, I name the facts'),
+    ).toBeInTheDocument();
+    // A level it left out keeps the built-in words.
+    expect(
+      within(picker).getByText("I'll describe the rule in plain words."),
+    ).toBeInTheDocument();
+    // Asked before any level, and not part of the chat.
+    expect(withWelcome.streamWelcome.mock.calls[0][0]).not.toHaveProperty(
+      'experience',
+    );
+    expect(holder.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('shows the built-in picker words only when the assistant sends none', async () => {
+    withWelcome.streamWelcome = jest.fn().mockResolvedValue(undefined);
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    expect(
+      await screen.findByRole('group', { name: 'How would you like to work?' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps the picker, ticked, and sends the level’s message for its welcome', async () => {
+    withWelcome.streamWelcome = jest.fn().mockResolvedValue([levelsSurface]);
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    const picker = await screen.findByRole('group', {
+      name: 'Let’s build a check',
+    });
+
+    fireEvent.click(within(picker).getByText('New to checks'));
+
+    expect(holder.lastRequest?.messages).toEqual([
+      {
+        role: 'user',
+        content: "I'm new to security checks. Please guide me step by step.",
+      },
+    ]);
+    expect(holder.lastRequest?.scope).toMatchObject({
+      caseType: 'check_authoring',
+      experience: 'beginner',
+      welcome: true,
+    });
+    // The picker stays, as it was, with the level ticked and read-only.
+    const kept = screen.getByRole('group', { name: 'Let’s build a check' });
+    const beginner = within(kept).getByRole('button', {
+      name: /New to checks/,
+    });
+    expect(beginner).toHaveAttribute('aria-pressed', 'true');
+    expect(beginner).toBeDisabled();
+    expect(
+      within(kept).getByRole('button', { name: /^Expert/ }),
+    ).toBeDisabled();
+    // Only one welcome is asked for: the picker's, before the level.
+    expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(1);
+
+    // The agent's welcome is the reply, with its starting questions.
+    await fireStreamEvent({
+      type: 'a2ui',
+      messages: [welcomeSurface],
+    } as StreamEvent);
+    await fireStreamEvent({ type: 'done', message: 'Welcome!' } as StreamEvent);
+    await finishStream();
+    const welcome = screen.getByRole('group', {
+      name: 'Let’s write your first check',
+    });
+    fireEvent.click(
+      within(welcome).getByRole('checkbox', {
+        name: 'Guide me through creating my first check',
+      }),
+    );
+    const box = screen.getByPlaceholderText(
+      'Add your own requirements (optional), then Send',
+    );
+    fireEvent.change(box, { target: { value: 'For repositories.' } });
+    await act(async () => {
+      fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' });
+    });
+
+    expect(holder.lastRequest?.messages.at(-1)).toEqual({
+      role: 'user',
+      content: 'Guide me through creating my first check. For repositories',
+    });
+    // The level stays; the welcome was for the first turn only.
+    expect(holder.lastRequest?.scope).toMatchObject({ experience: 'beginner' });
+    expect(holder.lastRequest?.scope).not.toHaveProperty('welcome');
+    expect(screen.queryByRole('button', { name: /^Experience:/ })).toBeNull();
+  });
+
+  it('asks an edit chat’s level the same way, for the check', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{
+          caseType: 'check_authoring',
+          checkId: 'abc-123',
+          checkName: 'Require reviews',
+        }}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('Expert'));
+
+    expect(holder.lastRequest?.scope).toMatchObject({
+      checkId: 'abc-123',
+      experience: 'expert',
+      welcome: true,
+    });
+  });
+
+  it('asks again after Clear, and when opened again for a new chat', async () => {
+    const { rerender } = render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await pickLevel('Expert');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
+    expect(
+      within(
+        screen.getByRole('group', { name: 'How would you like to work?' }),
+      ).getByRole('button', { name: /^Expert/ }),
+    ).toBeEnabled();
+
+    rerender(
+      <AssistantChatDrawer
+        {...baseProps}
+        open={false}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    rerender(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    expect(
+      within(
+        screen.getByRole('group', { name: 'How would you like to work?' }),
+      ).getByRole('button', { name: /^Expert/ }),
+    ).not.toHaveAttribute('aria-pressed', 'true');
+  });
+
+  it('leaves other chats alone', async () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+
+    expect(
+      screen.queryByRole('group', { name: 'How would you like to work?' }),
+    ).toBeNull();
+    expect(screen.getByText('List my components')).toBeInTheDocument();
+    sendMessage('Why did my build fail?');
+    await waitFor(() => expect(holder.streamChat).toHaveBeenCalled());
+    expect(holder.lastRequest?.scope).not.toHaveProperty('experience');
   });
 });

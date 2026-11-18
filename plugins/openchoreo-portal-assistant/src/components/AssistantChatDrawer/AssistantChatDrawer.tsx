@@ -48,8 +48,12 @@ import {
 import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
-import { checkAuthoringWelcome } from './checkAuthoringWelcome';
-import { ExperiencePicker, levelWordsFrom } from './ExperiencePicker';
+import {
+  EXPERIENCE_LEVELS,
+  ExperiencePicker,
+  levelWordsFrom,
+  type LevelWords,
+} from './ExperiencePicker';
 import { SavedNextStep } from './SavedNextStep';
 
 /**
@@ -339,12 +343,10 @@ export const AssistantChatDrawer = ({
   // overrides URL-derived component/namespace so an explicit pin always wins.
   // scopeOverrides is applied last and wins over everything.
   // How much a check authoring user knows about checks: picked in the first
-  // card of each chat (not remembered for the next one) and changed from the
-  // header.
+  // card of each chat (not remembered for the next one). The picker's words
+  // as they were at the pick, so the card stays the same in the chat.
   const [experience, setExperience] = useState<Experience>();
-  const pickExperience = useCallback((value: Experience) => {
-    setExperience(value);
-  }, []);
+  const [pickedWords, setPickedWords] = useState<LevelWords>();
   const baseScope = useMemo(() => {
     const fromPath = deriveScopeFromPath(location.pathname);
     const fromPin: ChatScope = pin
@@ -370,8 +372,6 @@ export const AssistantChatDrawer = ({
       ? { ...merged, experience }
       : merged;
   }, [location.pathname, pin, scopeOverrides, experience]);
-  // A check authoring chat asks for the level first.
-  const askExperience = baseScope.caseType === 'check_authoring' && !experience;
 
   // Once a save card saved a check, the rest of the chat is about that
   // check, as an edit chat for it: a test only tests it, and a later change
@@ -396,22 +396,16 @@ export const AssistantChatDrawer = ({
     [baseScope, savedCheck],
   );
 
-  // A check authoring chat opens with a welcome card (or, from "Edit with
-  // AI", an intro to the check). It is worked out from the scope the chat
-  // was opened with, not kept in the timeline, so it is never sent to the
-  // agent, survives Clear, follows the check when another one is opened and
-  // stays the same after a save.
-  //
-  // The agent writes the welcome itself (api.streamWelcome) once the drawer
-  // is open; the built-in one shows until it arrives, or if it doesn't.
-  // Before a level is picked, what it writes is the opening that asks for
-  // the level (levelWords below).
+  // A check authoring chat opens with the level picker, in the agent's own
+  // words (api.streamWelcome, before a level; the built-in words only if
+  // they don't come). Picking a level sends its message, and the agent's
+  // reply is the welcome for that level — an ordinary turn of the chat.
   const [aiWelcome, setAiWelcome] = useState<{
     scope: ChatScope;
     ui: unknown[];
   }>();
-  // The scope whose welcome didn't come (failed or empty): only then the
-  // built-in words show, never while it is on its way.
+  // The scope whose picker words didn't come (failed or empty): only then
+  // the built-in words show, never while they are on their way.
   const [welcomeFailed, setWelcomeFailed] = useState<ChatScope>();
   const [welcomeStartedAt, setWelcomeStartedAt] = useState(() => Date.now());
   const welcomeFor = useRef<ChatScope>();
@@ -422,6 +416,8 @@ export const AssistantChatDrawer = ({
     if (
       !open ||
       baseScope.caseType !== 'check_authoring' ||
+      // Once a level is picked the welcome is the reply to its message.
+      baseScope.experience ||
       !streamWelcome ||
       welcomeFor.current === baseScope
     ) {
@@ -455,11 +451,11 @@ export const AssistantChatDrawer = ({
   // ready" card shows instead of built-in words that would then change.
   const welcomeLoading =
     baseScope.caseType === 'check_authoring' &&
+    !baseScope.experience &&
     !!api.streamWelcome &&
     aiWelcome?.scope !== baseScope &&
     welcomeFailed !== baseScope;
-  // Before a level is picked, the assistant's opening asks for it: its
-  // words go to the level picker (built-in ones only if it didn't come).
+  // The assistant's words for the level picker.
   const levelWords = useMemo(
     () =>
       !baseScope.experience && aiWelcome?.scope === baseScope
@@ -467,14 +463,6 @@ export const AssistantChatDrawer = ({
         : undefined,
     [baseScope, aiWelcome],
   );
-  const welcome = useMemo(() => {
-    if (baseScope.caseType !== 'check_authoring' || !baseScope.experience) {
-      return undefined;
-    }
-    if (aiWelcome?.scope === baseScope) return aiWelcome.ui;
-    if (welcomeLoading) return undefined;
-    return checkAuthoringWelcome(baseScope);
-  }, [baseScope, aiWelcome, welcomeLoading]);
 
   // The agent is read-only — every timeline item is a plain user / assistant
   // message. The unified-item shape is kept (rather than ChatMessage[])
@@ -650,6 +638,7 @@ export const AssistantChatDrawer = ({
     setComposerHint(null);
     setPicks([]);
     setExperience(undefined);
+    setPickedWords(undefined);
     setError(null);
     // expandedPrompts is keyed by timeline index, so it must be wiped
     // whenever the timeline is — otherwise indices from the previous
@@ -716,10 +705,18 @@ export const AssistantChatDrawer = ({
   );
 
   const sendMessage = useCallback(
-    async (rawText: string, options?: { resetHistory?: boolean }) => {
+    async (
+      rawText: string,
+      options?: {
+        resetHistory?: boolean;
+        // Added to this turn's scope only (e.g. the level just picked).
+        scope?: Partial<ChatScope>;
+      },
+    ) => {
       const trimmed = rawText.trim();
       if (!trimmed || isSending) return;
       const turn = ++turnRef.current;
+      const turnScope = options?.scope ? { ...scope, ...options.scope } : scope;
 
       const userItem: ChatItem = {
         kind: 'message',
@@ -770,7 +767,7 @@ export const AssistantChatDrawer = ({
         await api.streamChat(
           {
             messages: nextHistory,
-            scope: Object.keys(scope).length > 0 ? scope : undefined,
+            scope: Object.keys(turnScope).length > 0 ? turnScope : undefined,
           },
           (event: StreamEvent) => {
             switch (event.type) {
@@ -942,6 +939,21 @@ export const AssistantChatDrawer = ({
     [kindsOf, isSending, testOn],
   );
 
+  // A level picked: it sends that level's message as the chat's first, and
+  // the agent answers with the welcome for the level (scope.welcome).
+  const pickExperience = useCallback(
+    (value: Experience) => {
+      const level = EXPERIENCE_LEVELS.find(l => l.value === value);
+      if (!level || isSending) return;
+      setPickedWords(levelWords);
+      setExperience(value);
+      void sendMessage(level.message, {
+        scope: { experience: value, welcome: true },
+      });
+    },
+    [isSending, levelWords, sendMessage],
+  );
+
   // A save card's "Skip the test": the agent sends the card again, ready to
   // save, without a model call (card_for_save_request).
   const skipTest = useCallback(() => {
@@ -1077,18 +1089,6 @@ export const AssistantChatDrawer = ({
         {/* Save cards offer a test before saving with this picker. */}
         <ConfirmCardTestPicker.Provider value={renderTestPicker}>
           <ConfirmCardSkipTest.Provider value={skipTest}>
-            {welcome && (
-              <Box className={`${classes.message} ${classes.assistant}`}>
-                <AgentUi
-                  messages={welcome}
-                  // Like the agent's cards: answerable until the chat moves on.
-                  disabled={isSending || timeline.length > 0}
-                  onAction={text => sendMessage(text)}
-                  composer={composer}
-                />
-              </Box>
-            )}
-
             {baseScope.caseType === 'check_authoring' &&
               welcomeLoading &&
               timeline.length === 0 && (
@@ -1102,16 +1102,20 @@ export const AssistantChatDrawer = ({
                 </Box>
               )}
 
-            {askExperience && !welcomeLoading && timeline.length === 0 && (
-              <Box className={`${classes.message} ${classes.assistant}`}>
-                <ExperiencePicker onPick={pickExperience} words={levelWords} />
-              </Box>
-            )}
+            {/* Stays at the top of the chat once a level is picked. */}
+            {baseScope.caseType === 'check_authoring' &&
+              (experience || (!welcomeLoading && timeline.length === 0)) && (
+                <Box className={`${classes.message} ${classes.assistant}`}>
+                  <ExperiencePicker
+                    onPick={pickExperience}
+                    words={experience ? pickedWords : levelWords}
+                    selected={experience}
+                  />
+                </Box>
+              )}
 
-            {!welcome &&
-              !askExperience &&
-              // A check authoring chat waits for its welcome instead.
-              baseScope.caseType !== 'check_authoring' &&
+            {/* A check authoring chat opens with its level picker instead. */}
+            {baseScope.caseType !== 'check_authoring' &&
               timeline.length === 0 &&
               !streaming &&
               !toolStatus && (
