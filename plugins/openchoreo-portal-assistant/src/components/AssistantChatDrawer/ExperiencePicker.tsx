@@ -22,22 +22,15 @@ export const EXPERIENCE_LEVELS: {
   {
     value: 'beginner',
     label: 'New to checks',
-    description: 'Walk me through it step by step, with examples.',
+    description: 'Walk me through it, with examples',
     message: "I'm new to security checks. Please guide me step by step.",
   },
   {
-    value: 'intermediate',
-    label: 'I know what I want',
-    description: "I'll describe the rule in plain words.",
+    value: 'experienced',
+    label: "I'm familiar with checks",
+    description: "Show me the facts; I'll describe or write the rule",
     message:
-      'I know what I want to check. Help me write it from a plain description.',
-  },
-  {
-    value: 'expert',
-    label: 'Expert',
-    description: "I'll name facts and values; keep it brief.",
-    message:
-      "I'm experienced with checks. Show me the facts and let me write rules directly.",
+      "I'm familiar with checks. Show me the facts and help me write the rule.",
   },
 ];
 

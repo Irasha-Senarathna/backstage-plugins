@@ -215,7 +215,7 @@ export type ChatScope = {
 };
 
 /** The level a check authoring user picked, for the agent to suit replies to. */
-export type Experience = 'beginner' | 'intermediate' | 'expert';
+export type Experience = 'beginner' | 'experienced';
 
 export type ChatRequest = {
   messages: ChatMessage[];

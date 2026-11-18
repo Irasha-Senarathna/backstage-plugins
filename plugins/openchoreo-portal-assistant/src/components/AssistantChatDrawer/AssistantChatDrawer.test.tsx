@@ -106,7 +106,7 @@ function sendMessage(text: string) {
  * Answers a check authoring chat's first card (how the user wants to work)
  * and finishes the turn its message starts, as if the welcome came.
  */
-async function pickLevel(label = 'I know what I want') {
+async function pickLevel(label = "I'm familiar with checks") {
   fireEvent.click(screen.getByText(label));
   await fireStreamEvent({ type: 'done', message: 'Welcome!' } as StreamEvent);
   await finishStream();
@@ -885,7 +885,7 @@ describe('AssistantChatDrawer after a save', () => {
       {
         role: 'user',
         content:
-          'I know what I want to check. Help me write it from a plain description.',
+          "I'm familiar with checks. Show me the facts and help me write the rule.",
       },
       { role: 'assistant', content: 'Welcome!' },
       { role: 'user', content: 'Repos must not be archived' },
@@ -1587,7 +1587,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
           id: 'levels',
           component: 'ReplySection',
           label: 'Ways to work',
-          lines: ['level_0', 'level_1', 'level_2'],
+          lines: ['level_0', 'level_1'],
         },
         {
           id: 'level_0',
@@ -1598,14 +1598,8 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
         {
           id: 'level_1',
           component: 'ReplyLine',
-          label: 'I know what I want',
+          label: "I'm familiar with checks",
           value: '',
-        },
-        {
-          id: 'level_2',
-          component: 'ReplyLine',
-          label: 'Expert',
-          value: 'Keep it short, I name the facts',
         },
       ],
     },
@@ -1663,12 +1657,15 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       name: 'Let’s build a check',
     });
     expect(
-      within(picker).getByText('Keep it short, I name the facts'),
+      within(picker).getByText('Walk me through it, with examples'),
     ).toBeInTheDocument();
     // A level it left out keeps the built-in words.
     expect(
-      within(picker).getByText("I'll describe the rule in plain words."),
+      within(picker).getByText(
+        "Show me the facts; I'll describe or write the rule",
+      ),
     ).toBeInTheDocument();
+    expect(within(picker).getAllByRole('button')).toHaveLength(2);
     // Asked before any level, and not part of the chat.
     expect(withWelcome.streamWelcome.mock.calls[0][0]).not.toHaveProperty(
       'experience',
@@ -1723,7 +1720,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(beginner).toHaveAttribute('aria-pressed', 'true');
     expect(beginner).toBeDisabled();
     expect(
-      within(kept).getByRole('button', { name: /^Expert/ }),
+      within(kept).getByRole('button', { name: /^I'm familiar with checks/ }),
     ).toBeDisabled();
     // Only one welcome is asked for: the picker's, before the level.
     expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(1);
@@ -1820,13 +1817,13 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
         scopeOverrides={{ caseType: 'check_authoring' }}
       />,
     );
-    await pickLevel('Expert');
+    await pickLevel();
 
     fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
     expect(
       within(
         screen.getByRole('group', { name: 'How would you like to work?' }),
-      ).getByRole('button', { name: /^Expert/ }),
+      ).getByRole('button', { name: /^I'm familiar with checks/ }),
     ).toBeEnabled();
 
     rerender(
@@ -1845,7 +1842,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(
       within(
         screen.getByRole('group', { name: 'How would you like to work?' }),
-      ).getByRole('button', { name: /^Expert/ }),
+      ).getByRole('button', { name: /^I'm familiar with checks/ }),
     ).not.toHaveAttribute('aria-pressed', 'true');
   });
 
