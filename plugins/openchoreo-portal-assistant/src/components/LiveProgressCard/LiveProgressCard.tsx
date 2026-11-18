@@ -54,6 +54,7 @@ export const LiveProgressCard = ({
   startedAt,
   ready = false,
   title: busyTitle = 'Working on it',
+  status = 'Thinking',
 }: {
   steps: string[];
   result?: DryRunResult;
@@ -61,6 +62,8 @@ export const LiveProgressCard = ({
   ready?: boolean;
   /** The title while working; any request, not only a check. */
   title?: string;
+  /** What it says before any step is reported. */
+  status?: string;
 }) => {
   const cardClasses = useCardStyles();
   const classes = useStyles();
@@ -84,7 +87,7 @@ export const LiveProgressCard = ({
             `Took ${seconds}s`
           ) : (
             <>
-              {steps[steps.length - 1] ?? 'Thinking'}
+              {steps[steps.length - 1] ?? status}
               <span aria-hidden="true"> · {seconds}s</span>
             </>
           )}

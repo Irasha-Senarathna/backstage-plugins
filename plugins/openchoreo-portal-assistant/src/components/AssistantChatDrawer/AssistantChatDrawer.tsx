@@ -1095,11 +1095,8 @@ export const AssistantChatDrawer = ({
                 <Box className={`${classes.message} ${classes.assistant}`}>
                   <LiveProgressCard
                     title="Getting ready"
-                    steps={[
-                      baseScope.experience
-                        ? 'Writing your welcome'
-                        : 'Writing the first question',
-                    ]}
+                    status="Setting up your check assistant"
+                    steps={[]}
                     startedAt={welcomeStartedAt}
                   />
                 </Box>
@@ -1113,6 +1110,8 @@ export const AssistantChatDrawer = ({
 
             {!welcome &&
               !askExperience &&
+              // A check authoring chat waits for its welcome instead.
+              baseScope.caseType !== 'check_authoring' &&
               timeline.length === 0 &&
               !streaming &&
               !toolStatus && (

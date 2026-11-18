@@ -1855,10 +1855,15 @@ describe('AssistantChatDrawer experience level', () => {
       />,
     );
 
-    // While the assistant writes: "Getting ready", no built-in words.
+    // While the assistant writes: "Getting ready", no built-in words and
+    // none of the general chat's suggestions.
     expect(
       screen.getByRole('status', { name: 'Getting ready' }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByText('Setting up your check assistant'),
+    ).toBeInTheDocument();
+    expect(screen.queryByText('List my components')).toBeNull();
     // It sent none: the built-in words, then.
     const picker = await screen.findByRole('group', {
       name: 'How would you like to work?',
