@@ -39,6 +39,44 @@ export const EXPERIENCE_LEVELS: {
   },
 ];
 
+/** The picker's words as the assistant wrote them (all optional). */
+export type LevelWords = {
+  title?: string;
+  summary?: string;
+  descriptions: Partial<Record<Experience, string>>;
+};
+
+type Component = {
+  component?: string;
+  title?: unknown;
+  summary?: unknown;
+  label?: unknown;
+  value?: unknown;
+};
+
+/**
+ * The words of the assistant's opening that asks how the user wants to work
+ * (the agent's level_card_surface): its title and summary, and the line it
+ * wrote for each level. Undefined when the messages carry no such card.
+ */
+export function levelWordsFrom(messages: unknown[]): LevelWords | undefined {
+  const components = (
+    messages[0] as { createSurface?: { components?: Component[] } } | undefined
+  )?.createSurface?.components;
+  const root = components?.find(c => c.component === 'ReplyCard');
+  if (!components || !root) return undefined;
+  const text = (value: unknown) =>
+    typeof value === 'string' && value.trim() ? value.trim() : undefined;
+  const descriptions: LevelWords['descriptions'] = {};
+  for (const line of components) {
+    if (line.component !== 'ReplyLine') continue;
+    const level = EXPERIENCE_LEVELS.find(l => l.label === line.label);
+    const value = text(line.value);
+    if (level && value) descriptions[level.value] = value;
+  }
+  return { title: text(root.title), summary: text(root.summary), descriptions };
+}
+
 const useStyles = makeStyles(theme => ({
   rows: { display: 'grid', gap: theme.spacing(1) },
   row: {
@@ -62,6 +100,7 @@ const useStyles = makeStyles(theme => ({
   rowText: { display: 'grid', gap: 2 },
   rowLabel: { fontWeight: 500 },
   rowDescription: { color: theme.palette.text.secondary },
+  hint: { color: theme.palette.text.secondary },
   level: { textTransform: 'none', fontWeight: 500 },
 }));
 
@@ -72,28 +111,28 @@ const useStyles = makeStyles(theme => ({
  */
 export const ExperiencePicker = ({
   onPick,
+  words,
 }: {
   onPick: (value: Experience) => void;
+  /** The assistant's own words; the built-in ones until they arrive. */
+  words?: LevelWords;
 }) => {
   const cardClasses = useCardStyles();
   const classes = useStyles();
+  const title = words?.title ?? 'How would you like to work?';
   return (
-    <Box
-      className={cardClasses.card}
-      role="group"
-      aria-label="How would you like to work?"
-    >
+    <Box className={cardClasses.card} role="group" aria-label={title}>
       <Box className={cardClasses.head}>
         <span className={cardClasses.icon} aria-hidden="true">
           <EmojiObjectsOutlinedIcon />
         </span>
         <Typography variant="body2" className={cardClasses.title}>
-          How would you like to work?
+          {title}
         </Typography>
       </Box>
       <Typography variant="body1" className={cardClasses.summary}>
-        I help you write security checks, and I'll suit my answers to you. You
-        can change this any time in this chat, at the top of the assistant.
+        {words?.summary ??
+          "I help you write security checks, and I'll suit my answers to you."}
       </Typography>
       <Box className={`${cardClasses.section} ${classes.rows}`}>
         {EXPERIENCE_LEVELS.map(level => (
@@ -115,12 +154,16 @@ export const ExperiencePicker = ({
                 component="span"
                 className={classes.rowDescription}
               >
-                {level.description}
+                {words?.descriptions[level.value] ?? level.description}
               </Typography>
             </span>
             <ArrowForwardIcon aria-hidden="true" />
           </ButtonBase>
         ))}
+        <Typography variant="caption" className={classes.hint}>
+          You can change this any time in this chat, at the top of the
+          assistant.
+        </Typography>
       </Box>
     </Box>
   );

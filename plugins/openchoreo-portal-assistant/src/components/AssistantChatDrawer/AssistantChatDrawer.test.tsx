@@ -1792,9 +1792,11 @@ describe('AssistantChatDrawer welcome written by the assistant', () => {
     expect(
       screen.queryByRole('group', { name: 'I can help you write checks' }),
     ).toBeNull();
-    expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(1);
-    expect(withWelcome.streamWelcome.mock.calls[0][0]).toMatchObject({
+    // Once for the opening that asks the level, once for the welcome.
+    expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(2);
+    expect(withWelcome.streamWelcome.mock.calls[1][0]).toMatchObject({
       caseType: 'check_authoring',
+      experience: 'intermediate',
     });
     // Not part of the chat.
     expect(holder.streamChat).not.toHaveBeenCalled();
@@ -1856,7 +1858,13 @@ describe('AssistantChatDrawer experience level', () => {
     expect(
       screen.queryByRole('group', { name: 'I can help you write checks' }),
     ).toBeNull();
-    expect(withWelcome.streamWelcome).not.toHaveBeenCalled();
+    // The opening that asks for the level: no level in the scope yet.
+    await waitFor(() =>
+      expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(1),
+    );
+    expect(withWelcome.streamWelcome.mock.calls[0][0]).not.toHaveProperty(
+      'experience',
+    );
 
     fireEvent.click(within(picker).getByText('New to checks'));
 
@@ -1867,11 +1875,86 @@ describe('AssistantChatDrawer experience level', () => {
       screen.getByRole('group', { name: 'I can help you write checks' }),
     ).toBeInTheDocument();
     await waitFor(() =>
-      expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(1),
+      expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(2),
     );
-    expect(withWelcome.streamWelcome.mock.calls[0][0]).toMatchObject({
+    expect(withWelcome.streamWelcome.mock.calls[1][0]).toMatchObject({
       experience: 'beginner',
     });
+  });
+
+  it('shows the assistant’s own words on the level picker', async () => {
+    withWelcome.streamWelcome = jest.fn().mockResolvedValue([
+      {
+        version: '1.0',
+        createSurface: {
+          surfaceId: 'reply-levels',
+          catalogId: 'openchoreo.dev:portal-assistant/v1',
+          components: [
+            {
+              id: 'root',
+              component: 'ReplyCard',
+              title: 'Let’s build a check',
+              summary:
+                'Tell me a rule; I’ll make it a check. How shall we work?',
+              sections: ['levels'],
+              choices: [],
+              answer: [],
+            },
+            {
+              id: 'levels',
+              component: 'ReplySection',
+              label: 'Ways to work',
+              lines: ['level_0', 'level_1', 'level_2'],
+            },
+            {
+              id: 'level_0',
+              component: 'ReplyLine',
+              label: 'New to checks',
+              value: 'Walk me through it, with examples',
+            },
+            {
+              id: 'level_1',
+              component: 'ReplyLine',
+              label: 'I know what I want',
+              value: '',
+            },
+            {
+              id: 'level_2',
+              component: 'ReplyLine',
+              label: 'Expert',
+              value: 'Keep it short, I name the facts',
+            },
+          ],
+        },
+      },
+    ]);
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    const picker = await screen.findByRole('group', {
+      name: 'Let’s build a check',
+    });
+    expect(
+      within(picker).getByText(
+        'Tell me a rule; I’ll make it a check. How shall we work?',
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(picker).getByText('Keep it short, I name the facts'),
+    ).toBeInTheDocument();
+    // A level it left out keeps the built-in words.
+    expect(
+      within(picker).getByText("I'll describe the rule in plain words."),
+    ).toBeInTheDocument();
+
+    fireEvent.click(within(picker).getByText('Expert'));
+    expect(
+      screen.getByRole('button', { name: 'Experience: Expert. Change' }),
+    ).toBeInTheDocument();
   });
 
   it('asks again when the drawer is opened for a new chat', () => {

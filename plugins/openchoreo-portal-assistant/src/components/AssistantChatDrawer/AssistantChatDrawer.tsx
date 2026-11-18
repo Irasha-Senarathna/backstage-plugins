@@ -49,7 +49,11 @@ import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
 import { checkAuthoringWelcome } from './checkAuthoringWelcome';
-import { ExperienceMenu, ExperiencePicker } from './ExperiencePicker';
+import {
+  ExperienceMenu,
+  ExperiencePicker,
+  levelWordsFrom,
+} from './ExperiencePicker';
 import { SavedNextStep } from './SavedNextStep';
 
 /**
@@ -404,6 +408,8 @@ export const AssistantChatDrawer = ({
   //
   // The agent writes the welcome itself (api.streamWelcome) once the drawer
   // is open; the built-in one shows until it arrives, or if it doesn't.
+  // Before a level is picked, what it writes is the opening that asks for
+  // the level (levelWords below).
   const [aiWelcome, setAiWelcome] = useState<{
     scope: ChatScope;
     ui: unknown[];
@@ -416,7 +422,6 @@ export const AssistantChatDrawer = ({
     if (
       !open ||
       baseScope.caseType !== 'check_authoring' ||
-      !baseScope.experience ||
       !streamWelcome ||
       welcomeFor.current === baseScope
     ) {
@@ -445,6 +450,15 @@ export const AssistantChatDrawer = ({
       }
     };
   }, [open, baseScope]);
+  // Before a level is picked, the assistant's opening asks for it: its
+  // words go to the level picker (the built-in ones until they arrive).
+  const levelWords = useMemo(
+    () =>
+      !baseScope.experience && aiWelcome?.scope === baseScope
+        ? levelWordsFrom(aiWelcome.ui)
+        : undefined,
+    [baseScope, aiWelcome],
+  );
   const welcome = useMemo(() => {
     if (baseScope.caseType !== 'check_authoring' || !baseScope.experience) {
       return undefined;
@@ -1071,7 +1085,7 @@ export const AssistantChatDrawer = ({
 
             {askExperience && timeline.length === 0 && (
               <Box className={`${classes.message} ${classes.assistant}`}>
-                <ExperiencePicker onPick={pickExperience} />
+                <ExperiencePicker onPick={pickExperience} words={levelWords} />
               </Box>
             )}
 
