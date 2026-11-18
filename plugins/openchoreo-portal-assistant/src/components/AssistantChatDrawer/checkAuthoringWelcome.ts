@@ -176,6 +176,7 @@ export function checkAuthoringWelcome(scope: ChatScope): unknown[] {
       id: `choice_${i}`,
       component: 'PickRow',
       label: question,
+      text: question,
       action: { event: { name: 'pick_choice', userMessage: question } },
     }),
   );

@@ -566,14 +566,14 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
       within(card).getByText(/Scorecards checks are rules every component/),
     ).toBeInTheDocument();
     expect(within(card).getByText('What I can do')).toBeInTheDocument();
-    expect(within(card).getByText('Try one of these')).toBeInTheDocument();
+    expect(within(card).getByText('Choose any, then Send')).toBeInTheDocument();
     for (const question of [
       'Which facts can I use?',
       'Help me write a security check',
       'Help me choose a check',
     ]) {
       expect(
-        within(card).getByRole('button', { name: question }),
+        within(card).getByRole('checkbox', { name: question }),
       ).toBeEnabled();
     }
     // One place to type: the drawer's box, not one in the card.
@@ -608,7 +608,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
       'Suggest ways to improve this check',
     ]) {
       expect(
-        within(card).getByRole('button', { name: question }),
+        within(card).getByRole('checkbox', { name: question }),
       ).toBeInTheDocument();
     }
     expect(
@@ -619,7 +619,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('sends a clicked question without the welcome, then turns the welcome off', async () => {
+  it('sends the ticked questions and what is typed with one Send, then turns the welcome off', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -630,16 +630,45 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
     const card = await screen.findByRole('group', {
       name: 'I can help you write checks',
     });
+    fireEvent.click(
+      within(card).getByRole('checkbox', { name: 'Which facts can I use?' }),
+    );
+    fireEvent.click(
+      within(card).getByRole('checkbox', {
+        name: 'Help me write a security check',
+      }),
+    );
+    // Ticked, not sent: shown above the message box, and nothing copied in.
+    expect(holder.streamChat).not.toHaveBeenCalled();
+    const ticked = screen.getByRole('list', { name: 'Suggestions to send' });
+    expect(within(ticked).getAllByRole('listitem')).toHaveLength(2);
+    const box = screen.getByPlaceholderText(
+      'Add your own requirements (optional), then Send',
+    ) as HTMLTextAreaElement;
+    expect(box.value).toBe('');
+    expect(
+      within(card).getByRole('checkbox', { name: 'Which facts can I use?' }),
+    ).toHaveAttribute('aria-checked', 'true');
+
+    // Untick one from the box, then send the other with what is typed.
+    fireEvent.click(
+      within(card).getByRole('checkbox', { name: 'Which facts can I use?' }),
+    );
+    fireEvent.change(box, { target: { value: 'About code access.' } });
     await act(async () => {
-      fireEvent.click(
-        within(card).getByRole('button', { name: 'Which facts can I use?' }),
-      );
+      fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' });
     });
 
     expect(holder.lastRequest?.messages).toEqual([
-      { role: 'user', content: 'Which facts can I use?' },
+      {
+        role: 'user',
+        content: 'Help me write a security check. About code access',
+      },
     ]);
     expect(holder.lastRequest?.scope?.caseType).toBe('check_authoring');
+    expect(
+      screen.queryByRole('list', { name: 'Suggestions to send' }),
+    ).toBeNull();
     await fireStreamEvent({
       type: 'done',
       message: 'GitHub repository facts.',
@@ -647,13 +676,39 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
     await finishStream();
 
     expect(
-      within(card).getByRole('button', {
+      within(card).getByRole('checkbox', {
         name: 'Help me write a security check',
       }),
     ).toBeDisabled();
     expect(
       within(card).getByRole('button', { name: 'Type your own' }),
     ).toBeDisabled();
+  });
+
+  it('sends one ticked suggestion with Send alone', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    const card = await screen.findByRole('group', {
+      name: 'I can help you write checks',
+    });
+    fireEvent.click(
+      within(card).getByRole('checkbox', { name: 'Help me choose a check' }),
+    );
+    const box = screen.getByPlaceholderText(
+      'Add your own requirements (optional), then Send',
+    );
+    await act(async () => {
+      fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' });
+    });
+
+    expect(holder.lastRequest?.messages).toEqual([
+      { role: 'user', content: 'Help me choose a check' },
+    ]);
   });
 
   it('points "Type your own" to the message box, with a hint, and sends from there', async () => {
@@ -697,7 +752,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
       name: 'I can help you write checks',
     });
     expect(
-      within(card).getByRole('button', { name: 'Help me choose a check' }),
+      within(card).getByRole('checkbox', { name: 'Help me choose a check' }),
     ).toBeEnabled();
     expect(screen.queryByText('Hi!')).not.toBeInTheDocument();
   });

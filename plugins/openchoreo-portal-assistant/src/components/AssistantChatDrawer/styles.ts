@@ -138,10 +138,18 @@ export const useStyles = makeStyles(theme => ({
   },
   composer: {
     display: 'flex',
-    alignItems: 'center',
+    flexDirection: 'column',
+    alignItems: 'stretch',
     gap: theme.spacing(1),
     padding: theme.spacing(1.5, 2),
     borderTop: `1px solid ${theme.palette.divider}`,
+  },
+  // Suggestions ticked on a card, sent with the message box's Send.
+  picks: {
+    display: 'flex',
+    flexWrap: 'wrap',
+    gap: theme.spacing(0.75),
+    '& .MuiChip-root': { maxWidth: '100%' },
   },
   emptyState: {
     margin: 'auto',

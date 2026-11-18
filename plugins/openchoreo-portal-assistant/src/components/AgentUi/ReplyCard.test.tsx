@@ -121,10 +121,10 @@ describe('ReplyCard', () => {
 });
 
 describe('ReplyCard suggestions with the drawer’s message box', () => {
-  const suggestions = (multi: boolean) => ({
+  const suggestions = {
     version: '1.0',
     createSurface: {
-      surfaceId: `reply-ideas-${multi}`,
+      surfaceId: 'reply-ideas',
       catalogId: 'openchoreo.dev:portal-assistant/v1',
       components: [
         {
@@ -135,7 +135,6 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
           sections: [],
           choices: ['choice_0', 'choice_1'],
           answer: ['answer'],
-          ...(multi ? { multi: true } : {}),
         },
         ...[
           ['Require 2 approvals', 'Also require 2 approving reviews'],
@@ -161,14 +160,19 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
         },
       ],
     },
-  });
+  };
 
-  const open = async (multi: boolean) => {
-    const composer = { write: jest.fn(), focus: jest.fn() };
+  const open = async (picked: string[] = []) => {
+    const composer = {
+      write: jest.fn(),
+      focus: jest.fn(),
+      picked,
+      toggle: jest.fn(),
+    };
     const onAction = jest.fn();
     render(
       <AgentUi
-        messages={[suggestions(multi)]}
+        messages={[suggestions]}
         onAction={onAction}
         composer={composer}
       />,
@@ -179,47 +183,36 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     return { card, composer, onAction };
   };
 
-  it('sends a suggestion at once, or puts it in the message box with ✎', async () => {
-    const { card, composer, onAction } = await open(false);
+  it('ticks a suggestion instead of sending it', async () => {
+    const { card, composer, onAction } = await open();
+    expect(within(card).getByText('Choose any, then Send')).toBeInTheDocument();
 
     await click(
-      within(card).getByRole('button', {
-        name: 'Change "Require 2 approvals" before sending',
-      }),
+      within(card).getByRole('checkbox', { name: 'Require 2 approvals' }),
     );
-    expect(composer.write).toHaveBeenCalledWith(
+
+    expect(composer.toggle).toHaveBeenCalledWith(
       'Also require 2 approving reviews',
+      'Require 2 approvals',
     );
     expect(onAction).not.toHaveBeenCalled();
-
-    await click(
-      within(card).getByRole('button', { name: /^Require 2 approvals/ }),
-    );
-    await waitFor(() =>
-      expect(onAction).toHaveBeenCalledWith('Also require 2 approving reviews'),
-    );
+    expect(composer.write).not.toHaveBeenCalled();
+    expect(
+      within(card).queryByRole('button', { name: /before sending/ }),
+    ).toBeNull();
     expect(
       within(card).getByRole('button', { name: 'Type your own' }),
     ).toBeInTheDocument();
   });
 
-  it('picks several together and writes them to the message box', async () => {
-    const { card, composer, onAction } = await open(true);
-    expect(within(card).getByText('Pick any')).toBeInTheDocument();
+  it('shows the suggestions already ticked', async () => {
+    const { card } = await open(['Also require status checks']);
 
-    await click(
-      within(card).getByRole('button', { name: /Require 2 approvals/ }),
-    );
-    await click(
-      within(card).getByRole('button', { name: /Require status checks/ }),
-    );
-
-    expect(composer.write).toHaveBeenLastCalledWith(
-      'Also require 2 approving reviews. Also require status checks',
-    );
     expect(
-      within(card).getByRole('button', { name: /Require status checks/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
-    expect(onAction).not.toHaveBeenCalled();
+      within(card).getByRole('checkbox', { name: 'Require status checks' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    expect(
+      within(card).getByRole('checkbox', { name: 'Require 2 approvals' }),
+    ).toHaveAttribute('aria-checked', 'false');
   });
 });
