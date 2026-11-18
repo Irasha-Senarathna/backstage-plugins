@@ -48,6 +48,7 @@ import {
 import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
+import { CheckGreeting } from './CheckGreeting';
 import { editCheckIntro } from './editCheckIntro';
 import {
   EXPERIENCE_LEVELS,
@@ -272,10 +273,6 @@ function deriveScopeFromPath(pathname: string): ChatScope {
   else if (lower === 'system') scope.project = name;
   return scope;
 }
-
-// The first line of a new check's chat, before the level picker.
-const CHECK_GREETING =
-  "👋 Hi! Let's turn your rules into checks that keep every component in shape.";
 
 interface Props {
   open: boolean;
@@ -1109,10 +1106,8 @@ export const AssistantChatDrawer = ({
             {/* A new check's chat opens with a greeting, the same every
                 time; it stays at the top above the level picker. */}
             {baseScope.caseType === 'check_authoring' && !editIntro && (
-              <Box className={`${classes.message} ${classes.assistant}`}>
-                <Typography variant="body1" className={classes.greeting}>
-                  {CHECK_GREETING}
-                </Typography>
+              <Box className={classes.message}>
+                <CheckGreeting />
               </Box>
             )}
 

@@ -144,8 +144,6 @@ export const useStyles = makeStyles(theme => ({
     padding: theme.spacing(1.5, 2),
     borderTop: `1px solid ${theme.palette.divider}`,
   },
-  // The greeting above a new check's level picker.
-  greeting: { padding: theme.spacing(0.5, 0.5, 0), fontWeight: 500 },
   // Suggestions ticked on a card, sent with the message box's Send.
   picks: {
     display: 'flex',
