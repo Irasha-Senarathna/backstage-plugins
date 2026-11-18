@@ -122,6 +122,12 @@ async function finishStream() {
 }
 
 beforeEach(() => {
+  // A check authoring chat asks for the user's level first; most tests start
+  // after that pick (see "experience level").
+  window.localStorage.setItem(
+    'openchoreo-portal-assistant.experience',
+    'intermediate',
+  );
   holder.pathname = '/catalog/shop/component/svc-a';
   holder.onEvent = null;
   holder.resolveStream = null;
@@ -1748,5 +1754,99 @@ describe('AssistantChatDrawer welcome written by the assistant', () => {
     );
 
     expect(withWelcome.streamWelcome).not.toHaveBeenCalled();
+  });
+});
+
+describe('AssistantChatDrawer experience level', () => {
+  const withWelcome = mockApi as unknown as {
+    streamWelcome?: jest.Mock;
+  };
+
+  beforeEach(() => {
+    window.localStorage.removeItem('openchoreo-portal-assistant.experience');
+  });
+
+  afterEach(() => {
+    delete withWelcome.streamWelcome;
+  });
+
+  it('asks a new check chat how the user wants to work before the welcome', async () => {
+    withWelcome.streamWelcome = jest.fn().mockResolvedValue(undefined);
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    const picker = screen.getByRole('group', {
+      name: 'How would you like to work?',
+    });
+    expect(
+      screen.queryByRole('group', { name: 'I can help you write checks' }),
+    ).toBeNull();
+    expect(withWelcome.streamWelcome).not.toHaveBeenCalled();
+
+    fireEvent.click(within(picker).getByText('New to checks'));
+
+    expect(
+      screen.queryByRole('group', { name: 'How would you like to work?' }),
+    ).toBeNull();
+    expect(
+      screen.getByRole('group', { name: 'I can help you write checks' }),
+    ).toBeInTheDocument();
+    await waitFor(() =>
+      expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(1),
+    );
+    expect(withWelcome.streamWelcome.mock.calls[0][0]).toMatchObject({
+      experience: 'beginner',
+    });
+    expect(
+      window.localStorage.getItem('openchoreo-portal-assistant.experience'),
+    ).toBe('beginner');
+  });
+
+  it('sends the level with every turn and changes it from the header', async () => {
+    window.localStorage.setItem(
+      'openchoreo-portal-assistant.experience',
+      'expert',
+    );
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    expect(
+      screen.queryByRole('group', { name: 'How would you like to work?' }),
+    ).toBeNull();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Experience: Expert. Change' }),
+    );
+    fireEvent.click(
+      screen.getByRole('menuitem', { name: 'I know what I want' }),
+    );
+    expect(
+      screen.getByRole('button', { name: 'Experience: Intermediate. Change' }),
+    ).toBeInTheDocument();
+
+    sendMessage('Repos must be private');
+    await waitFor(() => expect(holder.streamChat).toHaveBeenCalled());
+    expect(holder.lastRequest?.scope).toMatchObject({
+      experience: 'intermediate',
+    });
+  });
+
+  it('leaves other chats alone', async () => {
+    render(<AssistantChatDrawer {...baseProps} />);
+
+    expect(
+      screen.queryByRole('group', { name: 'How would you like to work?' }),
+    ).toBeNull();
+    expect(screen.queryByRole('button', { name: /^Experience:/ })).toBeNull();
+    sendMessage('Why did my build fail?');
+    await waitFor(() => expect(holder.streamChat).toHaveBeenCalled());
+    expect(holder.lastRequest?.scope).not.toHaveProperty('experience');
   });
 });

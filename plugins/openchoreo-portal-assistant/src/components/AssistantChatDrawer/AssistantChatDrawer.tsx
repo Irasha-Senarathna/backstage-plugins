@@ -31,6 +31,7 @@ import {
   type ConfirmationRequired,
   type ConfirmResult,
   type DryRunResult,
+  type Experience,
   type StreamEvent,
 } from '../../api/PortalAssistantApi';
 import type { PinnedContext } from '../AssistantContext/AssistantDrawerContext';
@@ -46,6 +47,12 @@ import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
 import { checkAuthoringWelcome } from './checkAuthoringWelcome';
+import {
+  ExperienceMenu,
+  ExperiencePicker,
+  loadExperience,
+  saveExperience,
+} from './ExperiencePicker';
 import { SavedNextStep } from './SavedNextStep';
 
 /**
@@ -334,6 +341,13 @@ export const AssistantChatDrawer = ({
   // but new turns use the latest scope. The pinned context (if any)
   // overrides URL-derived component/namespace so an explicit pin always wins.
   // scopeOverrides is applied last and wins over everything.
+  // How much a check authoring user knows about checks: picked in the first
+  // card, kept for the next chat and changed from the header.
+  const [experience, setExperience] = useState(loadExperience);
+  const pickExperience = useCallback((value: Experience) => {
+    saveExperience(value);
+    setExperience(value);
+  }, []);
   const baseScope = useMemo(() => {
     const fromPath = deriveScopeFromPath(location.pathname);
     const fromPin: ChatScope = pin
@@ -354,8 +368,13 @@ export const AssistantChatDrawer = ({
           componentPath: pin.componentPath,
         }
       : fromPath;
-    return scopeOverrides ? { ...fromPin, ...scopeOverrides } : fromPin;
-  }, [location.pathname, pin, scopeOverrides]);
+    const merged = scopeOverrides ? { ...fromPin, ...scopeOverrides } : fromPin;
+    return merged.caseType === 'check_authoring' && experience
+      ? { ...merged, experience }
+      : merged;
+  }, [location.pathname, pin, scopeOverrides, experience]);
+  // A check authoring chat asks for the level first.
+  const askExperience = baseScope.caseType === 'check_authoring' && !experience;
 
   // Once a save card saved a check, the rest of the chat is about that
   // check, as an edit chat for it: a test only tests it, and a later change
@@ -400,6 +419,7 @@ export const AssistantChatDrawer = ({
     if (
       !open ||
       baseScope.caseType !== 'check_authoring' ||
+      !baseScope.experience ||
       !streamWelcome ||
       welcomeFor.current === baseScope
     ) {
@@ -429,7 +449,9 @@ export const AssistantChatDrawer = ({
     };
   }, [open, baseScope]);
   const welcome = useMemo(() => {
-    if (baseScope.caseType !== 'check_authoring') return undefined;
+    if (baseScope.caseType !== 'check_authoring' || !baseScope.experience) {
+      return undefined;
+    }
     if (aiWelcome?.scope === baseScope) return aiWelcome.ui;
     return checkAuthoringWelcome(baseScope);
   }, [baseScope, aiWelcome]);
@@ -969,6 +991,9 @@ export const AssistantChatDrawer = ({
           Portal Assistant
         </Typography>
         <Box>
+          {baseScope.caseType === 'check_authoring' && experience && (
+            <ExperienceMenu value={experience} onChange={pickExperience} />
+          )}
           <Tooltip title="Clear conversation">
             <span>
               <IconButton
@@ -1015,128 +1040,138 @@ export const AssistantChatDrawer = ({
             </Box>
           )}
 
-          {!welcome && timeline.length === 0 && !streaming && !toolStatus && (
-            <Box className={classes.emptyState}>
-              <Typography variant="body2">
-                {(() => {
-                  if (scope.caseType === 'build_failure') {
-                    return (
-                      <>
-                        Ask anything about builds for{' '}
-                        <em>{scope.component ?? 'this component'}</em> — failed
-                        runs, build configuration, workflows.
-                      </>
-                    );
-                  }
-                  if (scope.caseType === 'runtime_debug') {
-                    // The same empty-state copy covers both anchors —
-                    // the bridge between logs and traces is the whole
-                    // point of runtime_debug.
-                    const subject =
-                      scope.component ?? scope.project ?? 'this service';
-                    return (
-                      <>
-                        Ask anything about runtime behaviour for{' '}
-                        <em>{subject}</em> — errors, slow requests, the path
-                        between a log line and the request that produced it.
-                      </>
-                    );
-                  }
-                  return (
-                    <>
-                      Ask anything about your platform — components, projects,
-                      environments.
-                    </>
-                  );
-                })()}
-              </Typography>
-              {(() => {
-                // Launcher-supplied chips win when present (e.g. trace
-                // launcher tailoring chips to the focused trace's
-                // metadata). Otherwise fall back to the per-caseType
-                // defaults below so the drawer still has helpful starter
-                // prompts when opened from the generic FAB.
-                //
-                // Default chips can carry a shorter ``label`` than the
-                // ``message`` that gets sent — the chip surface is narrow
-                // but the agent benefits from a fuller, less ambiguous
-                // prompt. Launcher-supplied chips stay verbatim
-                // (label === message) for back-compat with existing callers.
-                let chips: { label: string; message: string }[] = (
-                  suggestions ?? []
-                ).map(s => ({ label: s, message: s }));
-                if (chips.length === 0) {
-                  if (scope.caseType === 'build_failure') {
-                    chips = [
-                      {
-                        label: 'Why did the build fail?',
-                        message: 'Why did the build fail?',
-                      },
-                    ];
-                  } else if (scope.caseType === 'runtime_debug') {
-                    // runtime_debug is launched from the Logs tab today;
-                    // there's no trace-anchored launcher. Per-row
-                    // InvestigateLogButton can override these with
-                    // pinned-log-aware suggestions.
-                    //
-                    // ``label === message`` is intentional — what the
-                    // user sees on the chip is what lands in the chat
-                    // as their turn. Earlier versions used a verbose
-                    // ``message`` to give the model extra hints
-                    // ("…in these logs", "…in the window"), but the
-                    // runtime_debug scope now carries prefetchedLogs,
-                    // logLevels, logsStartTime/End and pinnedLog* — so
-                    // those hints are redundant and just bloat the
-                    // visible user-turn in the drawer.
-                    chips = [
-                      {
-                        label: 'Investigate the error',
-                        message: 'Investigate the error',
-                      },
-                      {
-                        label: 'What triggered this?',
-                        message: 'What triggered this?',
-                      },
-                      {
-                        label: 'When did this start?',
-                        message: 'When did this start?',
-                      },
-                    ];
-                  } else {
-                    chips = [
-                      {
-                        label: 'List my components',
-                        message: 'List my components',
-                      },
-                      {
-                        label: 'Which environments are configured?',
-                        message: 'Which environments are configured?',
-                      },
-                      {
-                        label: 'Show projects in this namespace',
-                        message: 'Show projects in this namespace',
-                      },
-                    ];
-                  }
-                }
-                return (
-                  <Box className={classes.suggestionStrip}>
-                    {chips.map(c => (
-                      <Chip
-                        key={c.label}
-                        label={c.label}
-                        variant="outlined"
-                        size="small"
-                        clickable
-                        className={classes.suggestionChip}
-                        onClick={() => handleSuggestion(c.message)}
-                      />
-                    ))}
-                  </Box>
-                );
-              })()}
+          {askExperience && timeline.length === 0 && (
+            <Box className={`${classes.message} ${classes.assistant}`}>
+              <ExperiencePicker onPick={pickExperience} />
             </Box>
           )}
+
+          {!welcome &&
+            !askExperience &&
+            timeline.length === 0 &&
+            !streaming &&
+            !toolStatus && (
+              <Box className={classes.emptyState}>
+                <Typography variant="body2">
+                  {(() => {
+                    if (scope.caseType === 'build_failure') {
+                      return (
+                        <>
+                          Ask anything about builds for{' '}
+                          <em>{scope.component ?? 'this component'}</em> —
+                          failed runs, build configuration, workflows.
+                        </>
+                      );
+                    }
+                    if (scope.caseType === 'runtime_debug') {
+                      // The same empty-state copy covers both anchors —
+                      // the bridge between logs and traces is the whole
+                      // point of runtime_debug.
+                      const subject =
+                        scope.component ?? scope.project ?? 'this service';
+                      return (
+                        <>
+                          Ask anything about runtime behaviour for{' '}
+                          <em>{subject}</em> — errors, slow requests, the path
+                          between a log line and the request that produced it.
+                        </>
+                      );
+                    }
+                    return (
+                      <>
+                        Ask anything about your platform — components, projects,
+                        environments.
+                      </>
+                    );
+                  })()}
+                </Typography>
+                {(() => {
+                  // Launcher-supplied chips win when present (e.g. trace
+                  // launcher tailoring chips to the focused trace's
+                  // metadata). Otherwise fall back to the per-caseType
+                  // defaults below so the drawer still has helpful starter
+                  // prompts when opened from the generic FAB.
+                  //
+                  // Default chips can carry a shorter ``label`` than the
+                  // ``message`` that gets sent — the chip surface is narrow
+                  // but the agent benefits from a fuller, less ambiguous
+                  // prompt. Launcher-supplied chips stay verbatim
+                  // (label === message) for back-compat with existing callers.
+                  let chips: { label: string; message: string }[] = (
+                    suggestions ?? []
+                  ).map(s => ({ label: s, message: s }));
+                  if (chips.length === 0) {
+                    if (scope.caseType === 'build_failure') {
+                      chips = [
+                        {
+                          label: 'Why did the build fail?',
+                          message: 'Why did the build fail?',
+                        },
+                      ];
+                    } else if (scope.caseType === 'runtime_debug') {
+                      // runtime_debug is launched from the Logs tab today;
+                      // there's no trace-anchored launcher. Per-row
+                      // InvestigateLogButton can override these with
+                      // pinned-log-aware suggestions.
+                      //
+                      // ``label === message`` is intentional — what the
+                      // user sees on the chip is what lands in the chat
+                      // as their turn. Earlier versions used a verbose
+                      // ``message`` to give the model extra hints
+                      // ("…in these logs", "…in the window"), but the
+                      // runtime_debug scope now carries prefetchedLogs,
+                      // logLevels, logsStartTime/End and pinnedLog* — so
+                      // those hints are redundant and just bloat the
+                      // visible user-turn in the drawer.
+                      chips = [
+                        {
+                          label: 'Investigate the error',
+                          message: 'Investigate the error',
+                        },
+                        {
+                          label: 'What triggered this?',
+                          message: 'What triggered this?',
+                        },
+                        {
+                          label: 'When did this start?',
+                          message: 'When did this start?',
+                        },
+                      ];
+                    } else {
+                      chips = [
+                        {
+                          label: 'List my components',
+                          message: 'List my components',
+                        },
+                        {
+                          label: 'Which environments are configured?',
+                          message: 'Which environments are configured?',
+                        },
+                        {
+                          label: 'Show projects in this namespace',
+                          message: 'Show projects in this namespace',
+                        },
+                      ];
+                    }
+                  }
+                  return (
+                    <Box className={classes.suggestionStrip}>
+                      {chips.map(c => (
+                        <Chip
+                          key={c.label}
+                          label={c.label}
+                          variant="outlined"
+                          size="small"
+                          clickable
+                          className={classes.suggestionChip}
+                          onClick={() => handleSuggestion(c.message)}
+                        />
+                      ))}
+                    </Box>
+                  );
+                })()}
+              </Box>
+            )}
 
           {timeline.map((item, i) => {
             // User turns never contain an Evidence section — bypass the

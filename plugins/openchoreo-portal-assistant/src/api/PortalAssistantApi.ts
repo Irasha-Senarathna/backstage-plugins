@@ -210,7 +210,12 @@ export type ChatScope = {
   currentRule?: string;
   /** Asks for the check authoring chat's welcome, not an answer. */
   welcome?: boolean;
+  /** How much the user knows about checks; check authoring only. */
+  experience?: Experience;
 };
+
+/** The level a check authoring user picked, for the agent to suit replies to. */
+export type Experience = 'beginner' | 'intermediate' | 'expert';
 
 export type ChatRequest = {
   messages: ChatMessage[];
