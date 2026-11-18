@@ -385,13 +385,54 @@ export const AssistantChatDrawer = ({
   // was opened with, not kept in the timeline, so it is never sent to the
   // agent, survives Clear, follows the check when another one is opened and
   // stays the same after a save.
-  const welcome = useMemo(
-    () =>
-      baseScope.caseType === 'check_authoring'
-        ? checkAuthoringWelcome(baseScope)
-        : undefined,
-    [baseScope],
-  );
+  //
+  // The agent writes the welcome itself (api.streamWelcome) once the drawer
+  // is open; the built-in one shows until it arrives, or if it doesn't.
+  const [aiWelcome, setAiWelcome] = useState<{
+    scope: ChatScope;
+    ui: unknown[];
+  }>();
+  const welcomeFor = useRef<ChatScope>();
+  const apiRef = useRef(api);
+  apiRef.current = api;
+  useEffect(() => {
+    const streamWelcome = apiRef.current.streamWelcome?.bind(apiRef.current);
+    if (
+      !open ||
+      baseScope.caseType !== 'check_authoring' ||
+      !streamWelcome ||
+      welcomeFor.current === baseScope
+    ) {
+      return undefined;
+    }
+    welcomeFor.current = baseScope;
+    const controller = new AbortController();
+    let finished = false;
+    streamWelcome(baseScope, controller.signal)
+      .then(ui => {
+        if (!controller.signal.aborted && ui?.length) {
+          setAiWelcome({ scope: baseScope, ui });
+        }
+      })
+      .catch(() => {
+        // Keep the built-in welcome.
+      })
+      .finally(() => {
+        finished = true;
+      });
+    return () => {
+      controller.abort();
+      // Closed before it arrived: ask again when the drawer opens.
+      if (!finished && welcomeFor.current === baseScope) {
+        welcomeFor.current = undefined;
+      }
+    };
+  }, [open, baseScope]);
+  const welcome = useMemo(() => {
+    if (baseScope.caseType !== 'check_authoring') return undefined;
+    if (aiWelcome?.scope === baseScope) return aiWelcome.ui;
+    return checkAuthoringWelcome(baseScope);
+  }, [baseScope, aiWelcome]);
 
   // The agent is read-only — every timeline item is a plain user / assistant
   // message. The unified-item shape is kept (rather than ChatMessage[])

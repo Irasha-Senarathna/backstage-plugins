@@ -208,6 +208,8 @@ export type ChatScope = {
   checkName?: string;
   checkDescription?: string;
   currentRule?: string;
+  /** Asks for the check authoring chat's welcome, not an answer. */
+  welcome?: boolean;
 };
 
 export type ChatRequest = {
@@ -342,6 +344,15 @@ export interface PortalAssistantApi {
    * runs in the background server-side.
    */
   warmup(): Promise<void>;
+  /**
+   * The check authoring chat's welcome, written by the agent for `scope`
+   * (a new check, or the check being edited), as A2UI messages; undefined
+   * when it sent none. Never part of the chat's history.
+   */
+  streamWelcome?(
+    scope: ChatScope,
+    signal?: AbortSignal,
+  ): Promise<unknown[] | undefined>;
 }
 
 export const portalAssistantApiRef = createApiRef<PortalAssistantApi>({
@@ -473,6 +484,26 @@ export class PortalAssistantClient implements PortalAssistantApi {
     } finally {
       reader.releaseLock();
     }
+  }
+
+  async streamWelcome(
+    scope: ChatScope,
+    signal?: AbortSignal,
+  ): Promise<unknown[] | undefined> {
+    let ui: unknown[] | undefined;
+    // The agent needs a message to answer; `welcome` makes it write the
+    // welcome instead.
+    await this.streamChat(
+      {
+        messages: [{ role: 'user', content: 'Hi' }],
+        scope: { ...scope, welcome: true },
+      },
+      event => {
+        if (event.type === 'a2ui') ui = event.messages;
+      },
+      signal,
+    );
+    return ui;
   }
 
   async warmup(): Promise<void> {

@@ -1,9 +1,17 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { AssistantChatDrawer } from './AssistantChatDrawer';
 import type { StreamEvent } from '../../api/PortalAssistantApi';
 import {
   changeCards,
   messageCards,
+  replyCards,
   saveCards,
 } from '../AgentUi/changeCards.fixture';
 
@@ -1672,5 +1680,73 @@ describe('AssistantChatDrawer hand-off from the live progress card', () => {
     expect(
       screen.queryByRole('status', { name: 'Working on your check' }),
     ).toBeNull();
+  });
+});
+
+describe('AssistantChatDrawer welcome written by the assistant', () => {
+  const withWelcome = mockApi as unknown as {
+    streamWelcome?: jest.Mock;
+  };
+
+  afterEach(() => {
+    delete withWelcome.streamWelcome;
+  });
+
+  it('replaces the built-in welcome with the assistant’s own when it arrives', async () => {
+    withWelcome.streamWelcome = jest
+      .fn()
+      .mockResolvedValue([replyCards.answer]);
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    expect(
+      screen.getByRole('group', { name: 'I can help you write checks' }),
+    ).toBeInTheDocument();
+    expect(
+      await screen.findByRole('group', { name: 'What this check does' }),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('group', { name: 'I can help you write checks' }),
+    ).toBeNull();
+    expect(withWelcome.streamWelcome).toHaveBeenCalledTimes(1);
+    expect(withWelcome.streamWelcome.mock.calls[0][0]).toMatchObject({
+      caseType: 'check_authoring',
+    });
+    // Not part of the chat.
+    expect(holder.streamChat).not.toHaveBeenCalled();
+  });
+
+  it('keeps the built-in welcome when the assistant sends none', async () => {
+    withWelcome.streamWelcome = jest.fn().mockResolvedValue(undefined);
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    await waitFor(() => expect(withWelcome.streamWelcome).toHaveBeenCalled());
+    expect(
+      screen.getByRole('group', { name: 'I can help you write checks' }),
+    ).toBeInTheDocument();
+  });
+
+  it('asks for no welcome in other chats, or while the drawer is closed', () => {
+    withWelcome.streamWelcome = jest.fn().mockResolvedValue(undefined);
+    const { unmount } = render(<AssistantChatDrawer {...baseProps} />);
+    unmount();
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        open={false}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+
+    expect(withWelcome.streamWelcome).not.toHaveBeenCalled();
   });
 });
