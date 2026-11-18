@@ -1659,9 +1659,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(
       screen.getByRole('status', { name: 'One moment…' }),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText('Gathering the facts we can build checks from'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('Getting your options ready')).toBeInTheDocument();
     expect(screen.queryByText('List my components')).toBeNull();
 
     const picker = await screen.findByRole('group', {

@@ -1122,7 +1122,7 @@ export const AssistantChatDrawer = ({
                 <Box className={`${classes.message} ${classes.assistant}`}>
                   <LiveProgressCard
                     title="One moment…"
-                    status="Gathering the facts we can build checks from"
+                    status="Getting your options ready"
                     steps={[]}
                     startedAt={welcomeStartedAt}
                   />
