@@ -1783,7 +1783,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       within(intro).getByRole('button', { name: 'Explain this rule' }),
     ).toBeEnabled();
     expect(
-      within(intro).getByRole('button', { name: 'Type your own' }),
+      within(intro).getByRole('button', { name: 'Something else?' }),
     ).toBeEnabled();
     expect(
       screen.queryByRole('group', { name: 'How would you like to work?' }),

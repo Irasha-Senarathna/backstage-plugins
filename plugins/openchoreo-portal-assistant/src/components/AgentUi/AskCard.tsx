@@ -44,7 +44,7 @@ import { AgentUiComposerContext, AgentUiDisabled } from './context';
  * In a check authoring chat the drawer gives the card its message box
  * (AgentUiComposerContext): the editors' changes are written there as one
  * sentence and sent with the drawer's own Send, and the text box becomes a
- * "Type your own" button that moves the cursor there — one place to type,
+ * "Something else?" button that moves the cursor there — one place to type,
  * one Send.
  */
 
@@ -223,7 +223,7 @@ const useStyles = makeStyles(theme => {
       padding: theme.spacing(1.25, 1.75),
       borderTop: `1px solid ${theme.palette.divider}`,
     },
-    // "Type your own": one button, the width of its words.
+    // "Something else?": one button, the width of its words.
     own: { width: 'auto', gridTemplateColumns: 'auto auto' },
     field: {
       ...control,
@@ -602,7 +602,7 @@ export const AskField = createComponentImplementation(
           >
             <EditOutlinedIcon aria-hidden="true" />
             <Typography variant="body2" component="span">
-              Type your own
+              Something else?
             </Typography>
           </ButtonBase>
         </Box>
