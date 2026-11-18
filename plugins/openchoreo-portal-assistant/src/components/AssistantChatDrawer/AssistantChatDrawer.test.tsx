@@ -567,10 +567,10 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
     ).toBeInTheDocument();
     expect(within(card).getByText('What I can do')).toBeInTheDocument();
     expect(within(card).getByText('Choose any, then Send')).toBeInTheDocument();
+    // The same starting questions every time for the level picked.
     for (const question of [
-      'Which facts can I use?',
-      'Help me write a security check',
-      'Help me choose a check',
+      'What security checks can I create?',
+      'Show me how to write a check using available facts',
     ]) {
       expect(
         within(card).getByRole('checkbox', { name: question }),
@@ -633,11 +633,13 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
       name: 'I can help you write checks',
     });
     fireEvent.click(
-      within(card).getByRole('checkbox', { name: 'Which facts can I use?' }),
+      within(card).getByRole('checkbox', {
+        name: 'What security checks can I create?',
+      }),
     );
     fireEvent.click(
       within(card).getByRole('checkbox', {
-        name: 'Help me write a security check',
+        name: 'Show me how to write a check using available facts',
       }),
     );
     // Ticked, not sent: shown above the message box, and nothing copied in.
@@ -649,12 +651,16 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
     ) as HTMLTextAreaElement;
     expect(box.value).toBe('');
     expect(
-      within(card).getByRole('checkbox', { name: 'Which facts can I use?' }),
+      within(card).getByRole('checkbox', {
+        name: 'What security checks can I create?',
+      }),
     ).toHaveAttribute('aria-checked', 'true');
 
     // Untick one from the box, then send the other with what is typed.
     fireEvent.click(
-      within(card).getByRole('checkbox', { name: 'Which facts can I use?' }),
+      within(card).getByRole('checkbox', {
+        name: 'What security checks can I create?',
+      }),
     );
     fireEvent.change(box, { target: { value: 'About code access.' } });
     await act(async () => {
@@ -664,7 +670,8 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
     expect(holder.lastRequest?.messages).toEqual([
       {
         role: 'user',
-        content: 'Help me write a security check. About code access',
+        content:
+          'Show me how to write a check using available facts. About code access',
       },
     ]);
     expect(holder.lastRequest?.scope?.caseType).toBe('check_authoring');
@@ -679,7 +686,7 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
 
     expect(
       within(card).getByRole('checkbox', {
-        name: 'Help me write a security check',
+        name: 'Show me how to write a check using available facts',
       }),
     ).toBeDisabled();
     expect(
@@ -700,7 +707,9 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
       name: 'I can help you write checks',
     });
     fireEvent.click(
-      within(card).getByRole('checkbox', { name: 'Help me choose a check' }),
+      within(card).getByRole('checkbox', {
+        name: 'Show me how to write a check using available facts',
+      }),
     );
     const box = screen.getByPlaceholderText(
       'Add your own requirements (optional), then Send',
@@ -710,7 +719,10 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
     });
 
     expect(holder.lastRequest?.messages).toEqual([
-      { role: 'user', content: 'Help me choose a check' },
+      {
+        role: 'user',
+        content: 'Show me how to write a check using available facts',
+      },
     ]);
   });
 
@@ -762,7 +774,9 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
       name: 'I can help you write checks',
     });
     expect(
-      within(card).getByRole('checkbox', { name: 'Help me choose a check' }),
+      within(card).getByRole('checkbox', {
+        name: 'Show me how to write a check using available facts',
+      }),
     ).toBeEnabled();
     expect(screen.queryByText('Hi!')).not.toBeInTheDocument();
   });

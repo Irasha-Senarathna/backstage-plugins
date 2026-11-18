@@ -1,4 +1,8 @@
-import type { ChatScope, FactRetriever } from '../../api/PortalAssistantApi';
+import type {
+  ChatScope,
+  Experience,
+  FactRetriever,
+} from '../../api/PortalAssistantApi';
 import { AGENT_UI_CATALOG_ID } from '../AgentUi/catalog';
 
 /**
@@ -11,12 +15,31 @@ import { AGENT_UI_CATALOG_ID } from '../AgentUi/catalog';
  * from the scope.
  */
 
-/** Suggested questions under the welcome to a new check. */
+/** Suggested questions under the welcome to a new check, before a level. */
 export const NEW_CHECK_QUESTIONS = [
   'Which facts can I use?',
   'Help me write a security check',
   'Help me choose a check',
 ];
+
+/**
+ * The starting questions for each level, the same every time. The agent
+ * offers the same ones under its own welcome (_NEW_WELCOME_CHOICES).
+ */
+export const LEVEL_QUESTIONS: Record<Experience, string[]> = {
+  beginner: [
+    'Help me understand security checks',
+    'Guide me through creating my first check',
+  ],
+  intermediate: [
+    'What security checks can I create?',
+    'Show me how to write a check using available facts',
+  ],
+  expert: [
+    'Show me available facts and operators',
+    'Help me create a check using specific facts and conditions',
+  ],
+};
 
 /**
  * Suggested questions under the intro to an edited check. The agent offers
@@ -173,15 +196,16 @@ export function checkAuthoringWelcome(scope: ChatScope): unknown[] {
           },
         ]
       : [];
-  const choices = (editing ? EDIT_CHECK_QUESTIONS : NEW_CHECK_QUESTIONS).map(
-    (question, i) => ({
-      id: `choice_${i}`,
-      component: 'PickRow',
-      label: question,
-      text: question,
-      action: { event: { name: 'pick_choice', userMessage: question } },
-    }),
-  );
+  let questions = NEW_CHECK_QUESTIONS;
+  if (editing) questions = EDIT_CHECK_QUESTIONS;
+  else if (scope.experience) questions = LEVEL_QUESTIONS[scope.experience];
+  const choices = questions.map((question, i) => ({
+    id: `choice_${i}`,
+    component: 'PickRow',
+    label: question,
+    text: question,
+    action: { event: { name: 'pick_choice', userMessage: question } },
+  }));
   // Same text box as the agent's cards: what is typed is written to this
   // path and sent from it.
   const text = { '@path': '/reply/text' };
