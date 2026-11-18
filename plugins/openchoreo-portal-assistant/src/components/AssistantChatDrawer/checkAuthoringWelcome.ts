@@ -18,11 +18,13 @@ export const NEW_CHECK_QUESTIONS = [
   'Help me choose a check',
 ];
 
-/** Suggested questions under the intro to an edited check. */
+/**
+ * Suggested questions under the intro to an edited check. The agent offers
+ * the same three under its own welcome (_EDIT_WELCOME_CHOICES).
+ */
 export const EDIT_CHECK_QUESTIONS = [
   'Explain what this check tests',
-  'Make this check stricter',
-  'Add another condition',
+  'Make this check stricter or add a condition',
   'Suggest ways to improve this check',
 ];
 

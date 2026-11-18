@@ -603,14 +603,14 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
     expect(within(card).getByText('2 or more')).toBeInTheDocument();
     for (const question of [
       'Explain what this check tests',
-      'Make this check stricter',
-      'Add another condition',
+      'Make this check stricter or add a condition',
       'Suggest ways to improve this check',
     ]) {
       expect(
         within(card).getByRole('checkbox', { name: question }),
       ).toBeInTheDocument();
     }
+    expect(within(card).getAllByRole('checkbox')).toHaveLength(3);
     expect(
       within(card).getByRole('button', { name: 'Type your own' }),
     ).toBeEnabled();
