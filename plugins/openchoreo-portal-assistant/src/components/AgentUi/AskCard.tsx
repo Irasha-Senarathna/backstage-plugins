@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type FormEvent,
 } from 'react';
@@ -14,6 +15,7 @@ import InputBase from '@material-ui/core/InputBase';
 import Typography from '@material-ui/core/Typography';
 import { alpha, makeStyles } from '@material-ui/core/styles';
 import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
+import EditOutlinedIcon from '@material-ui/icons/EditOutlined';
 import HelpOutlineIcon from '@material-ui/icons/HelpOutline';
 import { z } from 'zod';
 import { createComponentImplementation } from '@a2ui/react';
@@ -25,7 +27,7 @@ import {
   useCardStyles,
   type ChildRef,
 } from './cardStyles';
-import { AgentUiDisabled } from './context';
+import { AgentUiComposerContext, AgentUiDisabled } from './context';
 
 /**
  * A check edit reply that asks instead of proposing a rule, as a card: the
@@ -38,6 +40,12 @@ import { AgentUiDisabled } from './context';
  * goes through the surface's data model, the A2UI way: the part writes its
  * sentence to its bound path (`value` / `message`) and its action's
  * `userMessage` reads that same path when it is sent.
+ *
+ * In a check authoring chat the drawer gives the card its message box
+ * (AgentUiComposerContext): the editors' changes are written there as one
+ * sentence and sent with the drawer's own Send, and the text box becomes a
+ * "Type your own" button that moves the cursor there — one place to type,
+ * one Send.
  */
 
 export const AskCardApi = {
@@ -215,6 +223,8 @@ const useStyles = makeStyles(theme => {
       padding: theme.spacing(1.25, 1.75),
       borderTop: `1px solid ${theme.palette.divider}`,
     },
+    // "Type your own": one button, the width of its words.
+    own: { width: 'auto', gridTemplateColumns: 'auto auto' },
     field: {
       ...control,
       flex: 1,
@@ -342,6 +352,16 @@ export const AskCard = createComponentImplementation(
       }),
       [staged, stage],
     );
+    // With the drawer's message box, the editors' changes are written there
+    // as they happen (not on mount: that would clear what the user typed).
+    const composer = useContext(AgentUiComposerContext);
+    const written = useRef('');
+    useEffect(() => {
+      const text = changes.changes.join('. ');
+      if (!composer || text === written.current) return;
+      written.current = text;
+      composer.write(text);
+    }, [composer, changes]);
     const [statement, question] = splitQuestion(String(props.summary ?? ''));
     const section = (
       label: string,
@@ -570,7 +590,24 @@ export const AskField = createComponentImplementation(
     const classes = useStyles();
     const disabled = useContext(AgentUiDisabled);
     const { changes } = useContext(AskChanges);
+    const composer = useContext(AgentUiComposerContext);
     const [text, setText] = useState('');
+    if (composer) {
+      return (
+        <Box className={classes.answer}>
+          <ButtonBase
+            className={`${classes.option} ${classes.optionButton} ${classes.own}`}
+            disabled={disabled}
+            onClick={() => composer.focus(String(props.placeholder ?? ''))}
+          >
+            <EditOutlinedIcon aria-hidden="true" />
+            <Typography variant="body2" component="span">
+              Type your own
+            </Typography>
+          </ButtonBase>
+        </Box>
+      );
+    }
     const answer = text.trim();
     // The editors' changes, then what is typed, as one message.
     const parts = answer ? [...changes, answer] : changes;

@@ -5,7 +5,13 @@ import { MessageProcessor } from '@a2ui/web_core/v1_0';
 import type { ConfirmResult } from '../../api/PortalAssistantApi';
 import type { SavedCheck } from '../ConfirmCard/ConfirmCard';
 import { AgentUiDisabled, agentUiCatalog } from './catalog';
-import { AgentUiMarkdown, AgentUiSaved, AgentUiSuperseded } from './context';
+import {
+  AgentUiComposerContext,
+  AgentUiMarkdown,
+  AgentUiSaved,
+  AgentUiSuperseded,
+  type AgentUiComposer,
+} from './context';
 
 /**
  * Renders the A2UI messages the agent sent with a reply (an `a2ui` stream
@@ -21,6 +27,7 @@ export const AgentUi = ({
   onAction,
   onSaved,
   renderMarkdown,
+  composer,
 }: {
   messages: unknown[];
   /** Old questions and replies still loading can't be answered. */
@@ -32,6 +39,8 @@ export const AgentUi = ({
   onSaved?: (result: ConfirmResult, saved: SavedCheck) => void;
   /** Renders a reply's Markdown in a message card, like the chat does. */
   renderMarkdown?: (text: string) => ReactNode;
+  /** The drawer's message box, for cards to type into (check authoring). */
+  composer?: AgentUiComposer;
 }) => {
   // The processor is built once per payload; these keep its handler current.
   const latest = useRef({ disabled, onAction });
@@ -56,19 +65,21 @@ export const AgentUi = ({
 
   if (surfaces.length === 0) return null;
   return (
-    <AgentUiMarkdown.Provider value={renderMarkdown}>
-      <AgentUiSaved.Provider value={onSaved}>
-        <AgentUiSuperseded.Provider value={superseded}>
-          <AgentUiDisabled.Provider value={disabled}>
-            <Box mt={1} data-testid="agent-ui">
-              {surfaces.map(surface => (
-                <A2uiSurface key={surface.id} surface={surface as any} />
-              ))}
-            </Box>
-          </AgentUiDisabled.Provider>
-        </AgentUiSuperseded.Provider>
-      </AgentUiSaved.Provider>
-    </AgentUiMarkdown.Provider>
+    <AgentUiComposerContext.Provider value={composer}>
+      <AgentUiMarkdown.Provider value={renderMarkdown}>
+        <AgentUiSaved.Provider value={onSaved}>
+          <AgentUiSuperseded.Provider value={superseded}>
+            <AgentUiDisabled.Provider value={disabled}>
+              <Box mt={1} data-testid="agent-ui">
+                {surfaces.map(surface => (
+                  <A2uiSurface key={surface.id} surface={surface as any} />
+                ))}
+              </Box>
+            </AgentUiDisabled.Provider>
+          </AgentUiSuperseded.Provider>
+        </AgentUiSaved.Provider>
+      </AgentUiMarkdown.Provider>
+    </AgentUiComposerContext.Provider>
   );
 };
 

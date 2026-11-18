@@ -308,3 +308,46 @@ describe('AskCard for options in words', () => {
     );
   });
 });
+
+describe('AskCard with the drawer’s message box', () => {
+  const open = async () => {
+    const composer = { write: jest.fn(), focus: jest.fn() };
+    const onAction = jest.fn();
+    render(
+      <AgentUi
+        messages={[askCards.afterNo]}
+        onAction={onAction}
+        composer={composer}
+      />,
+    );
+    const card = await screen.findByRole('group', {
+      name: 'What should change?',
+    });
+    return { card, composer, onAction };
+  };
+
+  it('writes a changed value there instead of sending it', async () => {
+    const { card, composer, onAction } = await open();
+    expect(composer.write).not.toHaveBeenCalled();
+
+    const editor = within(card).getByRole('group', {
+      name: 'Branch protected',
+    });
+    await click(within(editor).getByRole('button', { name: 'No' }));
+
+    expect(composer.write).toHaveBeenLastCalledWith(
+      'Change branch protected to No',
+    );
+    expect(onAction).not.toHaveBeenCalled();
+  });
+
+  it('has no box or Send of its own, only "Type your own"', async () => {
+    const { card, composer } = await open();
+
+    expect(within(card).queryByRole('textbox')).toBeNull();
+    expect(within(card).queryByRole('button', { name: 'Send' })).toBeNull();
+    await click(within(card).getByRole('button', { name: 'Type your own' }));
+
+    expect(composer.focus).toHaveBeenCalledWith(expect.stringMatching(/^Or /));
+  });
+});

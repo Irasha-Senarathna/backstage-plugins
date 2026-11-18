@@ -35,6 +35,7 @@ import {
 } from '../../api/PortalAssistantApi';
 import type { PinnedContext } from '../AssistantContext/AssistantDrawerContext';
 import { AgentUi, hasReplyCard, hasSaveCard } from '../AgentUi/AgentUi';
+import type { AgentUiComposer } from '../AgentUi/context';
 import { ComponentPicker } from '../ComponentPicker/ComponentPicker';
 import {
   ConfirmCard,
@@ -431,6 +432,9 @@ export const AssistantChatDrawer = ({
 
   const [timeline, setTimeline] = useState<ChatItem[]>([]);
   const [input, setInput] = useState('');
+  // A card's hint for what to type next ("Type your own"); cleared once a
+  // message is sent.
+  const [composerHint, setComposerHint] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<string>('');
   const [toolStatus, setToolStatus] = useState<string | null>(null);
   // What the turn in flight has done so far, for the live progress card of
@@ -471,6 +475,25 @@ export const AssistantChatDrawer = ({
   // Forwarded to TextField.inputRef so the seed effect can focus the
   // composer after drafting a launcher's prefilled message.
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  // The message box as a check authoring chat's cards use it: they type
+  // into it and point the user to it instead of having their own box and
+  // Send (see AgentUiComposerContext). Other chats' cards keep theirs.
+  const composer = useMemo<AgentUiComposer | undefined>(
+    () =>
+      scope.caseType === 'check_authoring'
+        ? {
+            write: text => {
+              setInput(text);
+              composerRef.current?.focus();
+            },
+            focus: hint => {
+              setComposerHint(hint || null);
+              composerRef.current?.focus();
+            },
+          }
+        : undefined,
+    [scope.caseType],
+  );
 
   // Helpers — derive text-only ChatMessage history (what the backend wants)
   // from the unified timeline.
@@ -523,6 +546,7 @@ export const AssistantChatDrawer = ({
     setStreaming('');
     setToolStatus(null);
     setProgress(null);
+    setComposerHint(null);
     setError(null);
     // expandedPrompts is keyed by timeline index, so it must be wiped
     // whenever the timeline is — otherwise indices from the previous
@@ -625,6 +649,7 @@ export const AssistantChatDrawer = ({
         setTimeline(prev => [...prev, userItem]);
       }
       setIsSending(true);
+      setComposerHint(null);
       setStreaming('');
       setToolStatus(null);
       setProgress({ steps: [], startedAt: Date.now() });
@@ -857,6 +882,7 @@ export const AssistantChatDrawer = ({
     setStreaming('');
     setToolStatus(null);
     setProgress(null);
+    setComposerHint(null);
     setError(null);
     // Wipe the index-keyed expander state alongside the timeline — see
     // handleClear for the rationale.
@@ -943,6 +969,7 @@ export const AssistantChatDrawer = ({
                 // Like the agent's cards: answerable until the chat moves on.
                 disabled={isSending || timeline.length > 0}
                 onAction={text => sendMessage(text)}
+                composer={composer}
               />
             </Box>
           )}
@@ -1328,6 +1355,7 @@ export const AssistantChatDrawer = ({
                     superseded={superseded}
                     onAction={text => sendMessage(text)}
                     onSaved={handleSaved}
+                    composer={composer}
                     renderMarkdown={text => (
                       <ReactMarkdown remarkPlugins={[remarkGfm]}>
                         {stripEntityTags(text)}
@@ -1518,7 +1546,7 @@ export const AssistantChatDrawer = ({
           maxRows={4}
           variant="outlined"
           size="small"
-          placeholder="Message Portal Assistant"
+          placeholder={composerHint || 'Message Portal Assistant'}
           value={input}
           onChange={e => setInput(e.target.value)}
           onKeyDown={handleKeyDown}

@@ -562,9 +562,11 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
         within(card).getByRole('button', { name: question }),
       ).toBeEnabled();
     }
+    // One place to type: the drawer's box, not one in the card.
+    expect(within(card).queryByRole('textbox')).toBeNull();
     expect(
-      within(card).getByRole('textbox', { name: 'Your answer' }),
-    ).toHaveAttribute('placeholder', 'Or describe the check you want');
+      within(card).getByRole('button', { name: 'Type your own' }),
+    ).toBeEnabled();
     expect(screen.queryByText('List my components')).not.toBeInTheDocument();
   });
 
@@ -596,8 +598,8 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
       ).toBeInTheDocument();
     }
     expect(
-      within(card).getByRole('textbox', { name: 'Your answer' }),
-    ).toHaveAttribute('placeholder', 'Or describe your own change');
+      within(card).getByRole('button', { name: 'Type your own' }),
+    ).toBeEnabled();
     expect(
       within(card).queryByText('Help me write a security check'),
     ).not.toBeInTheDocument();
@@ -636,27 +638,32 @@ describe('AssistantChatDrawer check_authoring welcome', () => {
       }),
     ).toBeDisabled();
     expect(
-      within(card).getByRole('textbox', { name: 'Your answer' }),
+      within(card).getByRole('button', { name: 'Type your own' }),
     ).toBeDisabled();
   });
 
-  it('sends what is typed in the welcome box', async () => {
+  it('points "Type your own" to the message box, with a hint, and sends from there', async () => {
     render(<AssistantChatDrawer {...baseProps} scopeOverrides={editScope} />);
 
     const card = await screen.findByRole('group', { name: 'Edit this check' });
     await act(async () => {
-      fireEvent.change(
-        within(card).getByRole('textbox', { name: 'Your answer' }),
-        { target: { value: 'Make it 3' } },
+      fireEvent.click(
+        within(card).getByRole('button', { name: 'Type your own' }),
       );
     });
-    await act(async () => {
-      fireEvent.click(within(card).getByRole('button', { name: 'Send' }));
-    });
+
+    const composer = screen.getByPlaceholderText('Or describe your own change');
+    expect(composer).toHaveFocus();
+    fireEvent.change(composer, { target: { value: 'Make it 3' } });
+    fireEvent.keyDown(composer, { key: 'Enter', code: 'Enter' });
 
     expect(holder.lastRequest?.messages).toEqual([
       { role: 'user', content: 'Make it 3' },
     ]);
+    // The hint was for that answer only.
+    expect(
+      screen.getByPlaceholderText(/message portal assistant/i),
+    ).toBeInTheDocument();
   });
 
   it('shows the welcome again, answerable, after Clear', async () => {
