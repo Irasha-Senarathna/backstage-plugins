@@ -1084,8 +1084,8 @@ export const AssistantChatDrawer = ({
             // ``done`` handler clears the streaming buffer and the
             // message lands in the timeline where the split applies.
             //
-            // A newer save card turns an unsaved one off, and the follow-up
-            // after a save with it: the check changed again.
+            // A newer save card turns an unsaved one off: the check changed
+            // again.
             const superseded = timeline.slice(i + 1).some(hasSave);
             if (item.kind === 'next') {
               return (
@@ -1093,13 +1093,7 @@ export const AssistantChatDrawer = ({
                   key={`n-${i}`}
                   className={`${classes.message} ${classes.assistant}`}
                 >
-                  <SavedNextStep saved={item.saved}>
-                    <ComponentPicker
-                      kinds={kindsOf(item.saved.appliesTo, item.saved.factIds)}
-                      disabled={isSending || superseded}
-                      onTest={testOn}
-                    />
-                  </SavedNextStep>
+                  <SavedNextStep saved={item.saved} />
                 </Box>
               );
             }

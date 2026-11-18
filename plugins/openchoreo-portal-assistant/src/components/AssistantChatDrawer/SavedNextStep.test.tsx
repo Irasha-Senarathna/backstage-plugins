@@ -14,11 +14,7 @@ const saved = (overrides: Partial<SavedCheck>): SavedCheck => ({
 describe('nextStepWords', () => {
   it.each([
     [{}, 'Saved as a draft', /until you publish it/],
-    [
-      { status: 'published' as const },
-      'Published',
-      /how that component scores/,
-    ],
+    [{ status: 'published' as const }, 'Published', /includes this check/],
     [
       {
         kind: 'update' as const,
@@ -39,6 +35,7 @@ describe('nextStepWords', () => {
 
     expect(words.title).toBe(title);
     expect(words.text).toMatch(text);
-    expect(words.text).toMatch(/component/);
+    // Only what the save did: a test is offered before saving, not after.
+    expect(words.text).not.toMatch(/\b(try|test)\b/i);
   });
 });

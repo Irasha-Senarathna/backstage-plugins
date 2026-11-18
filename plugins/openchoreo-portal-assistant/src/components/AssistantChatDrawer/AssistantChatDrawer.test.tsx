@@ -1010,7 +1010,7 @@ describe('AssistantChatDrawer after a save', () => {
     });
   });
 
-  it('offers to test the saved check and carries on with it', async () => {
+  it('confirms the save without offering a test, and carries on with the saved check', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -1028,17 +1028,20 @@ describe('AssistantChatDrawer after a save', () => {
     expect(
       within(next).getByText(/doesn't change any scores until you publish/),
     ).toBeInTheDocument();
+    // A test is offered before saving, not after.
+    expect(
+      screen.queryByRole('textbox', { name: 'Component to test on' }),
+    ).toBeNull();
+    expect(screen.queryByText(/try it on a component/i)).toBeNull();
     // The welcome stays the one the chat opened with.
     expect(
       screen.getByRole('group', { name: 'I can help you write checks' }),
     ).toBeInTheDocument();
-    expect(mockQueryEntities).toHaveBeenCalledWith(
-      expect.objectContaining({ filter: { kind: ['component'] } }),
-    );
 
-    await pickAndTest(next);
+    // The user can still ask for one.
+    sendMessage('Test it on component:default/order-api');
 
-    // The full ref, and the follow-up is never sent to the agent.
+    // The follow-up is never sent to the agent.
     expect(holder.lastRequest?.messages).toEqual([
       { role: 'user', content: 'Repos must not be archived' },
       { role: 'assistant', content: 'Name: Repo not archived' },
