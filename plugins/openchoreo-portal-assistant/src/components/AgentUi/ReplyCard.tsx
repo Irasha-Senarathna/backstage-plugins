@@ -1,4 +1,12 @@
-import type { ReactNode } from 'react';
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import Box from '@material-ui/core/Box';
 import Typography from '@material-ui/core/Typography';
 import { makeStyles } from '@material-ui/core/styles';
@@ -9,6 +17,8 @@ import { createComponentImplementation } from '@a2ui/react';
 import { CommonSchemas } from '@a2ui/web_core/v1_0';
 import { splitQuestion } from './ChangeCard';
 import { children, useCardStyles } from './cardStyles';
+import { AgentUiComposerContext } from './context';
+import { PickAny } from './NoticeCard';
 
 /**
  * A check authoring reply as the card the model filled: a title, a short
@@ -17,6 +27,10 @@ import { children, useCardStyles } from './cardStyles';
  * builds these components (reply_card_surface in src/agent/a2ui.py).
  * Answers are PickRows and the text box an AskField, so a click or a typed
  * answer is sent as the user's next message.
+ *
+ * With `multi` and the drawer's message box, the answers may be picked
+ * together: a click selects one, the card writes the picks to the message
+ * box, and its Send sends them as one message.
  */
 
 export const ReplyCardApi = {
@@ -29,6 +43,8 @@ export const ReplyCardApi = {
     // Above the choices; "Pick one" when not set.
     choicesLabel: CommonSchemas.DynamicString.optional(),
     choices: CommonSchemas.ChildList,
+    // The choices may be picked together ("pick any").
+    multi: z.boolean().optional(),
     answer: CommonSchemas.ChildList,
   }),
 };
@@ -82,6 +98,27 @@ export const ReplyCard = createComponentImplementation(
     const [statement, question] = splitQuestion(String(props.summary ?? ''));
     const hasChoices = (props.choices?.length ?? 0) > 0;
     const asks = hasChoices || (props.answer?.length ?? 0) > 0;
+    const composer = useContext(AgentUiComposerContext);
+    const pickAny = Boolean(props.multi && composer);
+    const [picked, setPicked] = useState<string[]>([]);
+    const toggle = useCallback(
+      (text: string) =>
+        setPicked(prev =>
+          prev.includes(text) ? prev.filter(p => p !== text) : [...prev, text],
+        ),
+      [],
+    );
+    const selection = useMemo(() => ({ picked, toggle }), [picked, toggle]);
+    // The picks go to the message box as they change (not on mount, which
+    // would clear what the user typed).
+    const written = useRef('');
+    useEffect(() => {
+      const text = picked.join('. ');
+      if (!composer || text === written.current) return;
+      written.current = text;
+      composer.write(text);
+    }, [composer, picked]);
+    const choices = children(props.choices, buildChild);
     return (
       <Box
         className={cardClasses.card}
@@ -116,9 +153,13 @@ export const ReplyCard = createComponentImplementation(
             className={`${cardClasses.section} ${cardClasses.changeSection}`}
           >
             <span className={cardClasses.sectionLabel}>
-              {props.choicesLabel ?? 'Pick one'}
+              {pickAny ? 'Pick any' : props.choicesLabel ?? 'Pick one'}
             </span>
-            {children(props.choices, buildChild)}
+            {pickAny ? (
+              <PickAny.Provider value={selection}>{choices}</PickAny.Provider>
+            ) : (
+              choices
+            )}
           </Box>
         )}
         {children(props.answer, buildChild)}

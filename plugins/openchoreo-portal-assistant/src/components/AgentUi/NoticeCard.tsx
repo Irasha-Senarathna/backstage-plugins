@@ -1,16 +1,20 @@
-import { useContext } from 'react';
+import { createContext, useContext } from 'react';
 import Box from '@material-ui/core/Box';
 import ButtonBase from '@material-ui/core/ButtonBase';
+import IconButton from '@material-ui/core/IconButton';
 import Typography from '@material-ui/core/Typography';
 import { alpha, makeStyles } from '@material-ui/core/styles';
 import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
+import CheckBoxIcon from '@material-ui/icons/CheckBox';
+import CheckBoxOutlineBlankIcon from '@material-ui/icons/CheckBoxOutlineBlank';
+import EditOutlinedIcon from '@material-ui/icons/EditOutlined';
 import HelpOutlineIcon from '@material-ui/icons/HelpOutline';
 import ReportProblemOutlinedIcon from '@material-ui/icons/ReportProblemOutlined';
 import { z } from 'zod';
 import { createComponentImplementation } from '@a2ui/react';
 import { CommonSchemas } from '@a2ui/web_core/v1_0';
 import { children, useCardStyles, type ChildRef } from './cardStyles';
-import { AgentUiDisabled } from './context';
+import { AgentUiComposerContext, AgentUiDisabled } from './context';
 
 /**
  * A check authoring reply that drafts no rule — no fact measures what was
@@ -42,9 +46,20 @@ export const PickRowApi = {
   name: 'PickRow',
   schema: z.object({
     label: CommonSchemas.DynamicString,
+    // What a click sends, for ✎ to put in the message box first.
+    text: z.string().optional(),
     action: CommonSchemas.Action,
   }),
 };
+
+/**
+ * A card whose answers may be picked together ("pick any"): its PickRows
+ * select instead of sending, and the card writes the picks to the message
+ * box, sent with its Send.
+ */
+export const PickAny = createContext<
+  { picked: string[]; toggle: (text: string) => void } | undefined
+>(undefined);
 
 export const PickChipApi = {
   name: 'PickChip',
@@ -80,6 +95,14 @@ const useStyles = makeStyles(theme => ({
     '&.Mui-disabled': { opacity: 0.5 },
   },
   rowLabel: { fontWeight: 500 },
+  // A picked answer of a "pick any" card.
+  rowOn: { backgroundColor: alpha(theme.palette.primary.main, 0.16) },
+  withEdit: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: theme.spacing(0.5),
+    '& > :first-child': { flex: 1, minWidth: 0 },
+  },
   chips: { display: 'flex', flexWrap: 'wrap', gap: theme.spacing(1) },
   chip: {
     padding: theme.spacing(0.5, 1.5),
@@ -192,21 +215,57 @@ export const PickRow = createComponentImplementation(
   ({ props }) => {
     const classes = useStyles();
     const disabled = useContext(AgentUiDisabled);
-    return (
+    const composer = useContext(AgentUiComposerContext);
+    const pickAny = useContext(PickAny);
+    const text = props.text ?? '';
+    const label = (
+      <Typography variant="body2" component="span" className={classes.rowLabel}>
+        {props.label}
+      </Typography>
+    );
+    if (pickAny && text) {
+      const on = pickAny.picked.includes(text);
+      return (
+        <ButtonBase
+          className={`${classes.row} ${on ? classes.rowOn : ''}`}
+          aria-pressed={on}
+          disabled={disabled}
+          onClick={() => pickAny.toggle(text)}
+        >
+          {label}
+          {on ? (
+            <CheckBoxIcon aria-hidden="true" />
+          ) : (
+            <CheckBoxOutlineBlankIcon aria-hidden="true" />
+          )}
+        </ButtonBase>
+      );
+    }
+    const row = (
       <ButtonBase
         className={classes.row}
         disabled={disabled}
         onClick={() => props.action?.()}
       >
-        <Typography
-          variant="body2"
-          component="span"
-          className={classes.rowLabel}
-        >
-          {props.label}
-        </Typography>
+        {label}
         <ArrowForwardIcon aria-hidden="true" />
       </ButtonBase>
+    );
+    // With the drawer's message box: ✎ puts the answer there to change it
+    // before sending; a click on the answer still sends it at once.
+    if (!composer || !text) return row;
+    return (
+      <Box className={classes.withEdit}>
+        {row}
+        <IconButton
+          size="small"
+          aria-label={`Change "${props.label}" before sending`}
+          disabled={disabled}
+          onClick={() => composer.write(text)}
+        >
+          <EditOutlinedIcon fontSize="small" />
+        </IconButton>
+      </Box>
     );
   },
 );
