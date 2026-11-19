@@ -1122,12 +1122,17 @@ export const AssistantChatDrawer = ({
             {/* Stays at the top of the chat once a level is picked. */}
             {baseScope.caseType === 'check_authoring' &&
               !editIntro &&
-              (experience || (!welcomeLoading && timeline.length === 0)) && (
+              (experience || timeline.length > 0 || !welcomeLoading) && (
                 <Box className={`${classes.message} ${classes.assistant}`}>
                   <ExperiencePicker
                     onPick={pickExperience}
                     words={experience ? pickedWords : levelWords}
                     selected={experience}
+                    // Read-only once the chat started without a level.
+                    disabled={isSending || timeline.length > 0}
+                    onSomethingElse={() =>
+                      composer?.focus('Tell me what you need')
+                    }
                   />
                 </Box>
               )}

@@ -584,6 +584,35 @@ export const AskOption = createComponentImplementation(
   },
 );
 
+/**
+ * "Something else?": points the user to the drawer's message box to type
+ * their own request. Used under a card's suggestions and under the level
+ * picker.
+ */
+export const SomethingElseButton = ({
+  disabled,
+  onClick,
+}: {
+  disabled?: boolean;
+  onClick: () => void;
+}) => {
+  const classes = useStyles();
+  return (
+    <Box className={classes.answer}>
+      <ButtonBase
+        className={`${classes.option} ${classes.optionButton} ${classes.own}`}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <EditOutlinedIcon aria-hidden="true" />
+        <Typography variant="body2" component="span">
+          Something else?
+        </Typography>
+      </ButtonBase>
+    </Box>
+  );
+};
+
 export const AskField = createComponentImplementation(
   AskFieldApi,
   ({ props }) => {
@@ -594,18 +623,10 @@ export const AskField = createComponentImplementation(
     const [text, setText] = useState('');
     if (composer) {
       return (
-        <Box className={classes.answer}>
-          <ButtonBase
-            className={`${classes.option} ${classes.optionButton} ${classes.own}`}
-            disabled={disabled}
-            onClick={() => composer.focus(String(props.placeholder ?? ''))}
-          >
-            <EditOutlinedIcon aria-hidden="true" />
-            <Typography variant="body2" component="span">
-              Something else?
-            </Typography>
-          </ButtonBase>
-        </Box>
+        <SomethingElseButton
+          disabled={disabled}
+          onClick={() => composer.focus(String(props.placeholder ?? ''))}
+        />
       );
     }
     const answer = text.trim();

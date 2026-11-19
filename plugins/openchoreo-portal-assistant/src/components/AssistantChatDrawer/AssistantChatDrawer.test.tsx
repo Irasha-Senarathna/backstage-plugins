@@ -1664,7 +1664,8 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(
       within(picker).getByText('Show me the available facts'),
     ).toBeInTheDocument();
-    expect(within(picker).getAllByRole('button')).toHaveLength(2);
+    // Two levels, and Something else?.
+    expect(within(picker).getAllByRole('button')).toHaveLength(3);
     // Asked before any level, and not part of the chat.
     expect(withWelcome.streamWelcome.mock.calls[0][0]).not.toHaveProperty(
       'experience',
@@ -1801,6 +1802,44 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     ]);
     expect(holder.lastRequest?.scope).toMatchObject({ checkId: 'abc-123' });
     expect(holder.lastRequest?.scope).not.toHaveProperty('welcome');
+  });
+
+  it('offers Something else? under the levels, pointing to the message box', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    const picker = screen.getByRole('group', {
+      name: 'How would you like to work?',
+    });
+
+    fireEvent.click(
+      within(picker).getByRole('button', { name: 'Something else?' }),
+    );
+
+    const box = screen.getByPlaceholderText('Tell me what you need');
+    expect(box).toHaveFocus();
+    fireEvent.change(box, { target: { value: 'Repos must be private' } });
+    await act(async () => {
+      fireEvent.keyDown(box, { key: 'Enter', code: 'Enter' });
+    });
+
+    expect(holder.lastRequest?.messages).toEqual([
+      { role: 'user', content: 'Repos must be private' },
+    ]);
+    expect(holder.lastRequest?.scope).not.toHaveProperty('experience');
+    // The picker stays, read-only: the chat moved on without a level.
+    const kept = screen.getByRole('group', {
+      name: 'How would you like to work?',
+    });
+    expect(
+      within(kept).getByRole('button', { name: /^New to checks/ }),
+    ).toBeDisabled();
+    expect(
+      within(kept).getByRole('button', { name: 'Something else?' }),
+    ).toBeDisabled();
   });
 
   it('asks again after Clear, and when opened again for a new chat', async () => {

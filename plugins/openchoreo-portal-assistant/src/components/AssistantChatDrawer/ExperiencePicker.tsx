@@ -6,6 +6,7 @@ import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
 import CheckCircleIcon from '@material-ui/icons/CheckCircle';
 import EmojiObjectsOutlinedIcon from '@material-ui/icons/EmojiObjectsOutlined';
 import type { Experience } from '../../api/PortalAssistantApi';
+import { SomethingElseButton } from '../AgentUi/AskCard';
 import { useCardStyles } from '../AgentUi/cardStyles';
 
 /**
@@ -98,8 +99,14 @@ export const ExperiencePicker = ({
   onPick,
   words,
   selected,
+  onSomethingElse,
+  disabled = false,
 }: {
   onPick: (value: Experience) => void;
+  /** "Something else?": the user types their own request instead. */
+  onSomethingElse?: () => void;
+  /** The chat moved on without a level: the card is read-only. */
+  disabled?: boolean;
   /** The assistant's own words; the built-in ones until they arrive. */
   words?: LevelWords;
   /** The level picked, once it is: the card is then read-only. */
@@ -129,7 +136,7 @@ export const ExperiencePicker = ({
             className={`${classes.row} ${
               selected === level.value ? classes.rowOn : classes.rowOff
             }`}
-            disabled={!!selected}
+            disabled={!!selected || disabled}
             aria-pressed={selected === level.value}
             onClick={() => onPick(level.value)}
           >
@@ -157,6 +164,12 @@ export const ExperiencePicker = ({
           </ButtonBase>
         ))}
       </Box>
+      {onSomethingElse && (
+        <SomethingElseButton
+          disabled={!!selected || disabled}
+          onClick={onSomethingElse}
+        />
+      )}
     </Box>
   );
 };
