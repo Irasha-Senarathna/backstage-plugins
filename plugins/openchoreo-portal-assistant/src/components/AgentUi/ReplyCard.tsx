@@ -66,15 +66,22 @@ const useStyles = makeStyles(theme => ({
     color: theme.palette.text.primary,
     overflowWrap: 'anywhere',
   },
+  // The question asked after the explanation's sections.
+  askAfter: { borderTop: `1px solid ${theme.palette.divider}` },
+  last: { borderBottom: 'none' },
 }));
 
 export const ReplyCard = createComponentImplementation(
   ReplyCardApi,
   ({ props, buildChild }) => {
     const cardClasses = useCardStyles();
+    const classes = useStyles();
     const [statement, question] = splitQuestion(String(props.summary ?? ''));
     const hasChoices = (props.choices?.length ?? 0) > 0;
     const asks = hasChoices || (props.answer?.length ?? 0) > 0;
+    // An explanation in sections: its question comes after it, right above
+    // the options, so it's read first. Without sections it stays in place.
+    const askAfter = !!question && (props.sections?.length ?? 0) > 0;
     const choices = children(props.choices, buildChild);
     return (
       <Box
@@ -95,16 +102,28 @@ export const ReplyCard = createComponentImplementation(
             </Typography>
           )}
         </Box>
-        <Typography variant="body1" className={cardClasses.summary}>
-          {statement}
-          {question && (
-            <>
-              {' '}
-              <span className={cardClasses.question}>{question}</span>
-            </>
-          )}
-        </Typography>
+        {(statement || (question && !askAfter)) && (
+          <Typography variant="body1" className={cardClasses.summary}>
+            {statement}
+            {question && !askAfter && (
+              <>
+                {' '}
+                <span className={cardClasses.question}>{question}</span>
+              </>
+            )}
+          </Typography>
+        )}
         {children(props.sections, buildChild)}
+        {askAfter && (
+          <Typography
+            variant="body1"
+            className={`${cardClasses.summary} ${classes.askAfter} ${
+              asks ? '' : classes.last
+            }`}
+          >
+            <span className={cardClasses.question}>{question}</span>
+          </Typography>
+        )}
         {hasChoices && (
           <Box
             className={`${cardClasses.section} ${cardClasses.changeSection}`}

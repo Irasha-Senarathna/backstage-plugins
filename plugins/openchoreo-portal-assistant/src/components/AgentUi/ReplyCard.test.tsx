@@ -49,6 +49,35 @@ describe('ReplyCard', () => {
     );
   });
 
+  it('asks its question after an explanation in sections', async () => {
+    const [root, ...rest] = replyCards.answer.createSurface.components;
+    const explained = {
+      ...replyCards.answer,
+      createSurface: {
+        ...replyCards.answer.createSurface,
+        components: [
+          { ...root, summary: `${root.summary} Want to change anything?` },
+          ...rest,
+        ],
+      },
+    };
+    render(<AgentUi messages={[explained]} onAction={jest.fn()} />);
+
+    const card = await screen.findByRole('group', {
+      name: 'What this check does',
+    });
+    const question = within(card).getByText('Want to change anything?');
+    const lastLine = within(card).getByText('Approving reviews required');
+    // Read after the sections, not in the summary above them.
+    expect(
+      lastLine.compareDocumentPosition(question) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      within(card).getByText(/^It passes when the main branch is protected/),
+    ).not.toContainElement(question);
+  });
+
   it('sends the sentence of the answer clicked', async () => {
     const onAction = jest.fn();
     render(<AgentUi messages={[replyCards.question]} onAction={onAction} />);
