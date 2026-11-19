@@ -117,11 +117,7 @@ describe('ConfirmCard', () => {
     expect(screen.getByText('At least 2 approvals')).toBeInTheDocument();
     expect(screen.getAllByText('Default branch protection')).toHaveLength(1);
     expect(screen.getByText('Rule is valid')).toBeInTheDocument();
-    expect(actionButtons()).toEqual([
-      'Save as draft',
-      'Save and publish',
-      'Cancel',
-    ]);
+    expect(actionButtons()).toEqual(['Save as draft', 'Save and publish']);
     expect(
       screen.getByText("Publishing changes every entity's score at once."),
     ).toBeInTheDocument();
@@ -210,11 +206,10 @@ describe('ConfirmCard', () => {
     expect(screen.queryByText('component picker')).toBeNull();
   });
 
-  it('offers the test first, with Skip, when the drawer can skip it', async () => {
-    const skip = jest.fn();
+  it('offers only the test first, with no Skip or Cancel', () => {
     render(
       <ConfirmCardTestPicker.Provider value={() => <div>component picker</div>}>
-        <ConfirmCardSkipTest.Provider value={skip}>
+        <ConfirmCardSkipTest.Provider value={jest.fn()}>
           <ConfirmCard card={newCheck} />
         </ConfirmCardSkipTest.Provider>
       </ConfirmCardTestPicker.Provider>,
@@ -222,8 +217,13 @@ describe('ConfirmCard', () => {
 
     expect(screen.getByText('component picker')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Save as draft' })).toBeNull();
-    await click('Skip the test');
-    expect(skip).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('button', { name: 'Skip the test' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
+    expect(
+      screen.getByText(
+        'Save as draft and Save and publish come after the test.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('offers only to save once the test was skipped', () => {
@@ -293,7 +293,6 @@ describe('ConfirmCard', () => {
     expect(actionButtons()).toEqual([
       'Save and keep published',
       'Save as draft (unpublish)',
-      'Cancel',
     ]);
     expect(
       screen.getByText(
@@ -323,11 +322,7 @@ describe('ConfirmCard', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('githubIsArchived = false')).toBeInTheDocument();
     expect(screen.queryByRole('checkbox')).toBeNull();
-    expect(actionButtons()).toEqual([
-      'Save as draft',
-      'Save and publish',
-      'Cancel',
-    ]);
+    expect(actionButtons()).toEqual(['Save as draft', 'Save and publish']);
   });
 
   it('shows a nested rule as JSON', () => {
@@ -408,7 +403,7 @@ describe('ConfirmCard', () => {
     await click('Save as draft');
 
     expect(screen.getByText('Saving…')).toBeInTheDocument();
-    for (const name of ['Save as draft', 'Save and publish', 'Cancel']) {
+    for (const name of ['Save as draft', 'Save and publish']) {
       expect(screen.getByRole('button', { name })).toBeDisabled();
     }
   });
@@ -430,13 +425,14 @@ describe('ConfirmCard', () => {
     expect(screen.queryByRole('note')).toBeNull();
   });
 
-  it('saves nothing on cancel', async () => {
-    render(<ConfirmCard card={edit} />);
+  it('has no Cancel; a rule that cannot be saved can be dismissed', async () => {
+    const { rerender } = render(<ConfirmCard card={edit} />);
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
 
-    await click('Cancel');
+    rerender(<ConfirmCard card={{ ...edit, valid: false }} />);
+    await click('Dismiss');
 
     expect(holder.confirmChange).not.toHaveBeenCalled();
     expect(screen.getByText(/Not saved/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
   });
 });

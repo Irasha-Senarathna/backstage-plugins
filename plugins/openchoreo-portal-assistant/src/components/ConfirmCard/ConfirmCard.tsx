@@ -501,47 +501,41 @@ export const ConfirmCard = ({
         )}
         {(open || phase.name === 'saving') && (
           <>
-            <Box className={classes.buttons}>
-              {testFirst && (
-                <Button
-                  size="small"
-                  variant="outlined"
-                  className={`${buttonClasses.button} ${buttonClasses.outlined}`}
-                  onClick={skipTest}
-                >
-                  Skip the test
-                </Button>
-              )}
-              {card.valid &&
-                !testFirst &&
-                choicesFor(card).map(choice => (
+            {/* No Cancel, and no Skip: a valid card goes on to the test, then
+                to saving. A rule that can't be saved can be dismissed. */}
+            {(!card.valid || !testFirst) && (
+              <Box className={classes.buttons}>
+                {card.valid &&
+                  choicesFor(card).map(choice => (
+                    <Button
+                      key={choice.status}
+                      size="small"
+                      variant={choice.primary ? 'contained' : 'outlined'}
+                      className={`${buttonClasses.button} ${
+                        choice.primary
+                          ? buttonClasses.primary
+                          : buttonClasses.outlined
+                      }`}
+                      disabled={phase.name === 'saving'}
+                      onClick={() => save(choice.status)}
+                    >
+                      {choice.label}
+                    </Button>
+                  ))}
+                {!card.valid && (
                   <Button
-                    key={choice.status}
                     size="small"
-                    variant={choice.primary ? 'contained' : 'outlined'}
-                    className={`${buttonClasses.button} ${
-                      choice.primary
-                        ? buttonClasses.primary
-                        : buttonClasses.outlined
-                    }`}
-                    disabled={phase.name === 'saving'}
-                    onClick={() => save(choice.status)}
+                    className={`${buttonClasses.button} ${buttonClasses.borderless}`}
+                    onClick={() => setPhase({ name: 'cancelled' })}
                   >
-                    {choice.label}
+                    Dismiss
                   </Button>
-                ))}
-              <Button
-                size="small"
-                className={`${buttonClasses.button} ${buttonClasses.borderless}`}
-                disabled={phase.name === 'saving'}
-                onClick={() => setPhase({ name: 'cancelled' })}
-              >
-                {card.valid ? 'Cancel' : 'Dismiss'}
-              </Button>
-            </Box>
+                )}
+              </Box>
+            )}
             {testFirst && (
               <Typography variant="caption" color="textSecondary">
-                Save as draft and Save and publish come next.
+                Save as draft and Save and publish come after the test.
               </Typography>
             )}
             {card.valid && !testFirst && (

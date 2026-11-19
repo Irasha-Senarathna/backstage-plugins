@@ -1516,7 +1516,7 @@ describe('AssistantChatDrawer hand-off from the live progress card', () => {
 });
 
 describe('AssistantChatDrawer save card, test first', () => {
-  it('offers the test or Skip first, and the save buttons with the next card', async () => {
+  it('offers only the test first, and the save buttons with the next card', async () => {
     render(<AssistantChatDrawer {...baseProps} />);
     sendMessage('yes');
     const { createSurface } = saveCards.edit;
@@ -1544,17 +1544,12 @@ describe('AssistantChatDrawer save card, test first', () => {
       screen.queryByRole('button', { name: 'Save and keep published' }),
     ).toBeNull();
     expect(
-      screen.getByText('Save as draft and Save and publish come next.'),
+      screen.getByText(
+        'Save as draft and Save and publish come after the test.',
+      ),
     ).toBeInTheDocument();
-
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Skip the test' }));
-    });
-
-    expect(holder.lastRequest?.messages.at(-1)).toEqual({
-      role: 'user',
-      content: 'Skip the test',
-    });
+    expect(screen.queryByRole('button', { name: 'Skip the test' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
   });
 });
 

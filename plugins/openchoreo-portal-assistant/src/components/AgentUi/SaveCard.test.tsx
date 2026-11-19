@@ -105,7 +105,6 @@ describe('SaveCard', () => {
     expect(buttonTexts(card)).toEqual([
       'Save and keep published',
       'Save as draft (unpublish)',
-      'Cancel',
     ]);
   });
 
@@ -184,10 +183,6 @@ describe('SaveCard', () => {
       ),
     ).toBeInTheDocument();
     expect(within(card).getByText('Applies to: Component')).toBeInTheDocument();
-    expect(buttonTexts(card)).toEqual([
-      'Save as draft',
-      'Save and publish',
-      'Cancel',
-    ]);
+    expect(buttonTexts(card)).toEqual(['Save as draft', 'Save and publish']);
   });
 });
