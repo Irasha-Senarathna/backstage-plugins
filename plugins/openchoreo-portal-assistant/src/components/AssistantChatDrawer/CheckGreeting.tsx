@@ -58,14 +58,14 @@ export const CheckGreeting = () => {
     <Box
       className={classes.card}
       role="note"
-      aria-label="Hi, security team! Make sure every team follows your security standards."
+      aria-label="Hi there! Make sure every team follows your security standards."
     >
       <span className={classes.avatar} aria-hidden="true">
         <span className={classes.hand}>👋</span>
       </span>
       <span className={classes.text}>
         <Typography variant="subtitle1" className={classes.title}>
-          Hi, security team!
+          Hi there!
         </Typography>
         <Typography variant="body2" className={classes.line}>
           Make sure every team follows your security standards.

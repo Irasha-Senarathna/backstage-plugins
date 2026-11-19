@@ -1638,10 +1638,8 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     );
 
     // The greeting, the same every time, above everything else.
-    const greeting = screen.getByRole('note', { name: /^Hi, security team!/ });
-    expect(
-      within(greeting).getByText('Hi, security team!'),
-    ).toBeInTheDocument();
+    const greeting = screen.getByRole('note', { name: /^Hi there!/ });
+    expect(within(greeting).getByText('Hi there!')).toBeInTheDocument();
     // While the assistant writes: no built-in words, no general chips.
     expect(
       screen.getByRole('status', { name: 'One moment…' }),
