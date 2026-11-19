@@ -252,6 +252,11 @@ export type ConfirmationRequired = {
   tested?: boolean;
   /** The user skipped the test or asked to save: offer only to save. */
   test_skipped?: boolean;
+  /**
+   * A beginner's practice check (the welcome's example): once tested, the
+   * card offers what to do next instead of saving.
+   */
+  example?: boolean;
   /** Edits only. */
   check_id?: string | null;
   status?: CheckStatus | null;

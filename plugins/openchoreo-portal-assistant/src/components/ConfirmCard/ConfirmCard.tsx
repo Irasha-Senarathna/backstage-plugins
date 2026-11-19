@@ -23,6 +23,7 @@ import {
 } from '../../api/PortalAssistantApi';
 import { useButtonStyles, useCardStyles } from '../AgentUi/cardStyles';
 import { OptionRow } from '../AgentUi/OptionRow';
+import { SomethingElseButton } from '../AgentUi/AskCard';
 
 /** The check as it is after a save, for the chat to carry on with it. */
 export type SavedCheck = {
@@ -83,6 +84,21 @@ export const ConfirmCardTestPicker = createContext<
 export const ConfirmCardSkipTest = createContext<(() => void) | undefined>(
   undefined,
 );
+
+/** The option that opens the facts list, and the words it sends. */
+export const SHOW_FACTS = {
+  label: 'Show me the available facts',
+  description: 'See what else you can check, with examples',
+};
+
+/**
+ * What comes after a beginner tested their practice check (the welcome's
+ * example): the facts list, as a user familiar with checks sees it, or
+ * their own request. Without it the card offers to save, as any other.
+ */
+export const ConfirmCardNextStep = createContext<
+  { onShowFacts: () => void; onSomethingElse: () => void } | undefined
+>(undefined);
 
 // The card's frame, sections and buttons come from the shared card styles
 // (../AgentUi/cardStyles), so it looks like the edit question's change card.
@@ -281,7 +297,9 @@ export const ConfirmCard = ({
   const api = useApi(portalAssistantApiRef);
   const testPicker = useContext(ConfirmCardTestPicker);
   const skipTest = useContext(ConfirmCardSkipTest);
+  const nextStep = useContext(ConfirmCardNextStep);
   const [phase, setPhase] = useState<Phase>({ name: 'open' });
+  const [factsAsked, setFactsAsked] = useState(false);
   const [applyTexts, setApplyTexts] = useState(true);
   const [copied, setCopied] = useState(false);
   const textChanges = card.text_changes ?? [];
@@ -328,6 +346,16 @@ export const ConfirmCard = ({
   const offersTest =
     card.valid && !!testPicker && !card.tested && !card.test_skipped;
   const testFirst = offersTest && !!skipTest;
+  // A beginner's practice check, tested: what to do next instead of saving.
+  const practiceDone = !!card.example && !!card.tested && !!nextStep;
+  let testWords =
+    "Not sure it's right? Test it on a component before you save.";
+  if (card.example && testFirst) {
+    testWords =
+      'This is what a check looks like. Pick one of your components and test it, to see if it passes.';
+  } else if (testFirst) {
+    testWords = 'Test it on a component first, to see whether it passes.';
+  }
 
   return (
     <Box
@@ -502,11 +530,7 @@ export const ConfirmCard = ({
       {/* Once tested or skipped (the agent says so), what's left is to save. */}
       {open && offersTest && testPicker && (
         <Box className={cardClasses.section}>
-          <Typography variant="body2">
-            {testFirst
-              ? 'Test it on a component first, to see whether it passes.'
-              : "Not sure it's right? Test it on a component before you save."}
-          </Typography>
+          <Typography variant="body2">{testWords}</Typography>
           {testPicker(card)}
         </Box>
       )}
@@ -521,8 +545,33 @@ export const ConfirmCard = ({
             ticked (a spinner while it saves). No Cancel, and no Skip: a
             valid card goes on to the test, then to saving. A rule that
             can't be saved can be dismissed. */}
+        {practiceDone && nextStep && (
+          <>
+            <Typography variant="body2">
+              Would you like to see what else you can check, or do you have your
+              own rule in mind?
+            </Typography>
+            <Box className={classes.options}>
+              <OptionRow
+                label={SHOW_FACTS.label}
+                description={SHOW_FACTS.description}
+                selected={factsAsked}
+                disabled={!open || factsAsked}
+                onClick={() => {
+                  setFactsAsked(true);
+                  nextStep.onShowFacts();
+                }}
+              />
+            </Box>
+            <SomethingElseButton
+              disabled={!open || factsAsked}
+              onClick={nextStep.onSomethingElse}
+            />
+          </>
+        )}
         {card.valid &&
           !testFirst &&
+          !practiceDone &&
           (open || phase.name === 'saving' || phase.name === 'saved') && (
             <Box className={classes.options}>
               {choicesFor(card).map(choice => {
@@ -547,7 +596,7 @@ export const ConfirmCard = ({
         {phase.name === 'saving' && (
           <Typography variant="body2">Saving…</Typography>
         )}
-        {open && testFirst && (
+        {open && testFirst && !card.example && (
           <Typography variant="caption" color="textSecondary">
             Save as draft and Save and publish come after the test.
           </Typography>

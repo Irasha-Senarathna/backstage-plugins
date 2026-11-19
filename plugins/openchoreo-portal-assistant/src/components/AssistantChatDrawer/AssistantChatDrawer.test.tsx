@@ -872,7 +872,7 @@ describe('AssistantChatDrawer after a save', () => {
       screen.queryByRole('textbox', { name: 'Component to test on' }),
     ).toBeNull();
     expect(screen.queryByText(/try it on a component/i)).toBeNull();
-    // Only a beginner is offered what to do next.
+    // Saving offers nothing more: what to do next is for the example only.
     expect(
       screen.queryByRole('button', { name: 'Show me the available facts' }),
     ).toBeNull();
@@ -906,7 +906,7 @@ describe('AssistantChatDrawer after a save', () => {
     });
   });
 
-  it('offers a beginner the facts list after saving, as a new check', async () => {
+  it('offers what to do next, not saving, once the example is tested', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -914,30 +914,52 @@ describe('AssistantChatDrawer after a save', () => {
       />,
     );
     await pickLevel('New to checks');
-    await draftTurn(
-      'Try an example: the default branch must be protected',
-      't1',
-    );
+    const example = 'Try an example: the default branch must be protected';
+    sendMessage(example);
+    await fireStreamEvent({
+      ...draft('t1', false),
+      example: true,
+    } as StreamEvent);
+    await fireStreamEvent({
+      type: 'done',
+      message: 'Name: Repo not archived',
+    } as StreamEvent);
+    await finishStream();
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
-    });
-
-    const next = screen.getByRole('group', { name: 'Saved as a draft' });
+    // First the test, and why.
     expect(
-      within(next).getByText(
-        /what else you can check, or do you have your own rule/,
+      screen.getByText(
+        /This is what a check looks like\. Pick one of your components/,
       ),
     ).toBeInTheDocument();
+    expect(screen.queryByText(/come after the test/)).toBeNull();
+
+    sendMessage('Test it on component:default/order-api');
+    await fireStreamEvent({
+      ...draft('t2'),
+      example: true,
+      tested: true,
+    } as StreamEvent);
+    await fireStreamEvent({
+      type: 'done',
+      message: 'It passes on order-api.',
+    } as StreamEvent);
+    await finishStream();
+
+    // Practice: no saving, but what to do next.
+    expect(screen.queryByRole('button', { name: 'Save as draft' })).toBeNull();
     expect(
-      within(next).getByRole('button', { name: 'Tell me something else' }),
+      screen.getByText(/what else you can check, or do you have your own rule/),
     ).toBeInTheDocument();
+    expect(
+      screen.getAllByRole('button', { name: 'Tell me something else' }).length,
+    ).toBeGreaterThan(0);
 
     fireEvent.click(
-      within(next).getByRole('button', { name: 'Show me the available facts' }),
+      screen.getByRole('button', { name: 'Show me the available facts' }),
     );
 
-    // The familiar user's welcome, for a new check: not the saved one.
+    // The familiar user's welcome, for a new check.
     expect(holder.lastRequest?.messages.at(-1)).toEqual({
       role: 'user',
       content: 'Show me the available facts',
@@ -946,11 +968,10 @@ describe('AssistantChatDrawer after a save', () => {
       experience: 'experienced',
       welcome: true,
     });
-    expect(holder.lastRequest?.scope?.checkId).toBeUndefined();
-    // The option stays ticked; the picker keeps the level picked first.
     expect(
-      within(next).getByRole('button', { name: 'Show me the available facts' }),
+      screen.getByRole('button', { name: 'Show me the available facts' }),
     ).toHaveAttribute('aria-pressed', 'true');
+    // The picker keeps the level picked first.
     expect(
       within(
         screen.getByRole('group', { name: 'How would you like to work?' }),
