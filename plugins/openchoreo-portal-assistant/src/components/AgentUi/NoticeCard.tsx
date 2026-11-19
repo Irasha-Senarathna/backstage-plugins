@@ -15,8 +15,9 @@ import { AgentUiDisabled } from './context';
 /**
  * A check authoring reply that drafts no rule — no fact measures what was
  * asked, the entity kind isn't covered, or a value is needed first — as a
- * card: what's wrong in one sentence and clear answers to click, with a box
- * to type your own (an AskField). The agent builds it from the reply
+ * card: what's wrong in one sentence, then checks to write instead and a
+ * question (answered in the message box), or clear answers to click with a
+ * box to type your own (an AskField). The agent builds it from the reply
  * (src/agent/reply_view.py); a click or a typed answer is sent as the
  * user's next message.
  */
@@ -30,6 +31,11 @@ export const NoticeCardApi = {
     summary: CommonSchemas.DynamicString,
     picksLabel: CommonSchemas.DynamicString.optional(),
     picks: CommonSchemas.ChildList,
+    // Checks the user could write instead: words to read, not to click.
+    ideasLabel: CommonSchemas.DynamicString.optional(),
+    ideas: z.array(z.string()).optional(),
+    // Asked after the ideas; the user answers in the message box.
+    question: CommonSchemas.DynamicString.optional(),
     chipsLabel: CommonSchemas.DynamicString.optional(),
     chips: CommonSchemas.ChildList,
     answer: CommonSchemas.ChildList.optional(),
@@ -97,6 +103,15 @@ const useStyles = makeStyles(theme => ({
     '&.Mui-disabled': { opacity: 0.5 },
   },
   note: { color: theme.palette.text.secondary },
+  ideas: {
+    margin: 0,
+    paddingLeft: theme.spacing(2.5),
+    display: 'grid',
+    gap: theme.spacing(0.5),
+  },
+  // The question comes after the ideas, like a reply card's.
+  question: { borderTop: `1px solid ${theme.palette.divider}` },
+  last: { borderBottom: 'none' },
 }));
 
 const Section = ({
@@ -132,6 +147,11 @@ export const NoticeCard = createComponentImplementation(
     const cardClasses = useCardStyles();
     const classes = useStyles();
     const hasFooter = (props.footer?.length ?? 0) > 0 || !!props.note;
+    const ideas = props.ideas ?? [];
+    const more =
+      hasFooter ||
+      (props.chips?.length ?? 0) > 0 ||
+      (props.answer?.length ?? 0) > 0;
     return (
       <Box
         className={cardClasses.card}
@@ -167,6 +187,32 @@ export const NoticeCard = createComponentImplementation(
           buildChild={buildChild}
           tinted
         />
+        {ideas.length > 0 && (
+          <Box className={cardClasses.section}>
+            {props.ideasLabel && (
+              <span className={cardClasses.sectionLabel}>
+                {props.ideasLabel}
+              </span>
+            )}
+            <ul className={classes.ideas}>
+              {ideas.map(idea => (
+                <Typography key={idea} variant="body2" component="li">
+                  {idea}
+                </Typography>
+              ))}
+            </ul>
+          </Box>
+        )}
+        {props.question && (
+          <Typography
+            variant="body1"
+            className={`${cardClasses.summary} ${
+              ideas.length > 0 ? classes.question : ''
+            } ${more ? '' : classes.last}`}
+          >
+            <span className={cardClasses.question}>{props.question}</span>
+          </Typography>
+        )}
         <Section
           label={props.chipsLabel}
           refs={props.chips}

@@ -246,6 +246,35 @@ export const saveCards = {
 // (notice_card_surface in agents/portal-assistant/src/agent/a2ui.py): the
 // 2026-11-13 README reply, and a kind no retriever covers.
 export const noticeCards = {
+  // The agent's card since 2026-11-19: checks to write instead, to read,
+  // and a question answered in the message box.
+  noFactIdeas: {
+    version: '1.0',
+    createSurface: {
+      surfaceId: 'notice-noFactIdeas',
+      catalogId: 'openchoreo.dev:portal-assistant/v1',
+      components: [
+        {
+          id: 'root',
+          component: 'NoticeCard',
+          tone: 'warn',
+          title: "Can't build this check yet",
+          summary: "There's no fact for whether a repo has a README file.",
+          picks: [],
+          chips: [],
+          answer: [],
+          footer: [],
+          subtitle: 'No fact measures this',
+          ideasLabel: 'Checks you could write instead',
+          ideas: [
+            'The repo must not be archived',
+            'The default branch must be protected',
+          ],
+          question: 'Would you like to write one of these, or something else?',
+        },
+      ],
+    },
+  },
   noFact: {
     version: '1.0',
     createSurface: {

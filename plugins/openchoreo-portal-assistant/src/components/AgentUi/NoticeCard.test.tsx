@@ -43,6 +43,36 @@ describe('NoticeCard', () => {
     expect(card.textContent).not.toMatch(/githubHas/);
   });
 
+  it('lists checks to write instead as words, with its question and nothing to click', async () => {
+    render(
+      <AgentUi messages={[noticeCards.noFactIdeas]} onAction={jest.fn()} />,
+    );
+
+    const card = await screen.findByRole('group', {
+      name: "Can't build this check yet",
+    });
+    expect(
+      within(card).getByText('Checks you could write instead'),
+    ).toBeInTheDocument();
+    expect(
+      within(card)
+        .getAllByRole('listitem')
+        .map(item => item.textContent),
+    ).toEqual([
+      'The repo must not be archived',
+      'The default branch must be protected',
+    ]);
+    expect(
+      within(card).getByText(
+        'Would you like to write one of these, or something else?',
+      ),
+    ).toBeInTheDocument();
+    // The user answers in the message box: no options, no "Tell me
+    // something else".
+    expect(within(card).queryByRole('button')).toBeNull();
+    expect(within(card).queryByRole('textbox')).toBeNull();
+  });
+
   it.each([
     [
       'A CODEOWNERS file exists',
