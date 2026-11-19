@@ -341,12 +341,12 @@ describe('AskCard with the drawer’s message box', () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
-  it('has no box or Send of its own, only "Something else?"', async () => {
+  it('has no box or Send of its own, only "Write your own"', async () => {
     const { card, composer } = await open();
 
     expect(within(card).queryByRole('textbox')).toBeNull();
     expect(within(card).queryByRole('button', { name: 'Send' })).toBeNull();
-    await click(within(card).getByRole('button', { name: 'Something else?' }));
+    await click(within(card).getByRole('button', { name: 'Write your own' }));
 
     expect(composer.focus).toHaveBeenCalledWith(expect.stringMatching(/^Or /));
   });

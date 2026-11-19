@@ -524,7 +524,7 @@ export const AssistantChatDrawer = ({
     wasOpen.current = open;
   }, [open, timelineEmpty]);
   const [input, setInput] = useState('');
-  // A card's hint for what to type next ("Something else?"); cleared once a
+  // A card's hint for what to type next ("Write your own"); cleared once a
   // message is sent.
   const [composerHint, setComposerHint] = useState<string | null>(null);
   const [streaming, setStreaming] = useState<string>('');

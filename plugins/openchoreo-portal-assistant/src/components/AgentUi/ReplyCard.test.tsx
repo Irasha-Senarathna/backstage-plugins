@@ -191,7 +191,7 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     expect(composer.write).not.toHaveBeenCalled();
     expect(within(card).queryByRole('radio')).toBeNull();
     expect(
-      within(card).getByRole('button', { name: 'Something else?' }),
+      within(card).getByRole('button', { name: 'Write your own' }),
     ).toBeInTheDocument();
   });
 });

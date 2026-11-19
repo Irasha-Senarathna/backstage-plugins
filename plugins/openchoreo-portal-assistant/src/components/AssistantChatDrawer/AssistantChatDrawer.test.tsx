@@ -1659,7 +1659,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(
       within(picker).getByText('Show me the available facts'),
     ).toBeInTheDocument();
-    // Two levels, and Something else?.
+    // Two levels, and Write your own.
     expect(within(picker).getAllByRole('button')).toHaveLength(3);
     // Asked before any level, and not part of the chat.
     expect(withWelcome.streamWelcome.mock.calls[0][0]).not.toHaveProperty(
@@ -1778,7 +1778,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       within(intro).getByRole('button', { name: 'Explain this rule' }),
     ).toBeEnabled();
     expect(
-      within(intro).getByRole('button', { name: 'Something else?' }),
+      within(intro).getByRole('button', { name: 'Write your own' }),
     ).toBeEnabled();
     expect(
       screen.queryByRole('group', { name: 'How would you like to work?' }),
@@ -1799,7 +1799,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(holder.lastRequest?.scope).not.toHaveProperty('welcome');
   });
 
-  it('offers Something else? under the levels, pointing to the message box', async () => {
+  it('offers Write your own under the levels, pointing to the message box', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -1811,7 +1811,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     });
 
     fireEvent.click(
-      within(picker).getByRole('button', { name: 'Something else?' }),
+      within(picker).getByRole('button', { name: 'Write your own' }),
     );
 
     const box = screen.getByPlaceholderText('Tell me what you need');
@@ -1833,7 +1833,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       within(kept).getByRole('button', { name: /^New to checks/ }),
     ).toBeDisabled();
     expect(
-      within(kept).getByRole('button', { name: 'Something else?' }),
+      within(kept).getByRole('button', { name: 'Write your own' }),
     ).toBeDisabled();
   });
 
