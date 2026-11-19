@@ -267,6 +267,7 @@ export const ConfirmCard = ({
   onSaved,
   plain,
   note,
+  testResult,
   superseded = false,
 }: {
   card: ConfirmationRequired;
@@ -285,6 +286,11 @@ export const ConfirmCard = ({
    * an A2UI save card (the drawer then shows the card instead of the text).
    */
   note?: ReactNode;
+  /**
+   * The test the change was just tried in, shown above the note: "Tested on
+   * order-api: Passed" and a line per fact, ticked or crossed.
+   */
+  testResult?: { title: string; lines?: ReactNode };
   /**
    * A newer card for the same chat came after this one: an unsaved card
    * can't be saved any more, so one draft is never saved twice.
@@ -390,6 +396,15 @@ export const ConfirmCard = ({
           </Typography>
         )}
       </Box>
+
+      {testResult && (
+        <Box className={cardClasses.section}>
+          <Typography variant="body2" className={cardClasses.title}>
+            {testResult.title}
+          </Typography>
+          {testResult.lines}
+        </Box>
+      )}
 
       {note && (
         <Box className={`${cardClasses.summary} ${classes.note}`}>{note}</Box>
@@ -547,7 +562,8 @@ export const ConfirmCard = ({
             can't be saved can be dismissed. */}
         {practiceDone && nextStep && (
           <>
-            <Typography variant="body2">
+            {/* The question in the reply card's own size and colour. */}
+            <Typography variant="body1" className={cardClasses.question}>
               Would you like to see what else you can check, or do you have your
               own rule in mind?
             </Typography>

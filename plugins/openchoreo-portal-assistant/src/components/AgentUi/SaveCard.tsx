@@ -13,7 +13,8 @@ import { AgentUiMarkdown, AgentUiSaved, AgentUiSuperseded } from './context';
  * renders the same ConfirmCard, so saving works exactly as before: the
  * signed token, the chosen status and the suggested texts go to
  * /chat/confirm. `plain` adds the rule in plain words and `note` the reply's
- * own words, since the drawer shows this card instead of the reply's text
+ * own words, since the drawer shows this card instead of the reply's text;
+ * `resultTitle` and `result` the test it was just tried in
  * (src/agent/a2ui.py).
  */
 export const SaveCardApi = {
@@ -30,6 +31,9 @@ export const SaveCardApi = {
       .passthrough(),
     plain: CommonSchemas.ChildList,
     note: z.string().optional(),
+    // The test it was just tried in: a heading and one line per fact.
+    resultTitle: z.string().optional(),
+    result: CommonSchemas.ChildList.optional(),
   }),
 };
 
@@ -37,6 +41,8 @@ type SaveCardProps = {
   card: Omit<ConfirmationRequired, 'type'>;
   plain?: ChildRef[];
   note?: string;
+  resultTitle?: string;
+  result?: ChildRef[];
 };
 
 // Binderless: the card's data reaches ConfirmCard exactly as the agent sent
@@ -47,7 +53,7 @@ export const SaveCard = createBinderlessComponentImplementation(
     const onSaved = useContext(AgentUiSaved);
     const superseded = useContext(AgentUiSuperseded);
     const renderMarkdown = useContext(AgentUiMarkdown);
-    const { card, plain, note } = context.componentModel
+    const { card, plain, note, resultTitle, result } = context.componentModel
       .properties as unknown as SaveCardProps;
     return (
       <ConfirmCard
@@ -58,6 +64,17 @@ export const SaveCard = createBinderlessComponentImplementation(
           plain && plain.length > 0 ? children(plain, buildChild) : undefined
         }
         note={note && (renderMarkdown ? renderMarkdown(note) : note)}
+        testResult={
+          resultTitle
+            ? {
+                title: resultTitle,
+                lines:
+                  result && result.length > 0
+                    ? children(result, buildChild)
+                    : undefined,
+              }
+            : undefined
+        }
       />
     );
   },

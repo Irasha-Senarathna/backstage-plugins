@@ -76,6 +76,11 @@ export const useCardStyles = makeStyles(theme => ({
     fontWeight: 600,
     color: theme.palette.text.primary,
   },
+  // A test result's value: ticked or crossed, with what the rule wants.
+  lineEnd: { display: 'grid', justifyItems: 'end', textAlign: 'right' },
+  mark: { fontSize: 16, marginLeft: 4, verticalAlign: 'text-bottom' },
+  pass: { color: theme.palette.success.main },
+  fail: { color: theme.palette.error.main },
   changeLabel: { fontWeight: 500, color: theme.palette.text.primary },
   change: { display: 'grid', gap: theme.spacing(0.75) },
   values: {

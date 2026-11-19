@@ -2,6 +2,8 @@ import { useContext, type ReactNode } from 'react';
 import Box from '@material-ui/core/Box';
 import ButtonBase from '@material-ui/core/ButtonBase';
 import Typography from '@material-ui/core/Typography';
+import CheckIcon from '@material-ui/icons/Check';
+import CloseIcon from '@material-ui/icons/Close';
 import EditOutlinedIcon from '@material-ui/icons/EditOutlined';
 import { z } from 'zod';
 import { createComponentImplementation } from '@a2ui/react';
@@ -36,6 +38,10 @@ export const RuleLineApi = {
   schema: z.object({
     label: CommonSchemas.DynamicString,
     value: CommonSchemas.DynamicString,
+    // A test result's line: whether the value follows the rule, and what
+    // the rule wants when it doesn't.
+    mark: z.enum(['pass', 'fail']).optional(),
+    hint: CommonSchemas.DynamicString.optional(),
   }),
 };
 
@@ -122,14 +128,38 @@ export const RuleLine = createComponentImplementation(
   RuleLineApi,
   ({ props }) => {
     const classes = useCardStyles();
+    let mark: ReactNode = null;
+    if (props.mark === 'pass') {
+      mark = (
+        <CheckIcon
+          titleAccess="follows the rule"
+          className={`${classes.mark} ${classes.pass}`}
+        />
+      );
+    } else if (props.mark === 'fail') {
+      mark = (
+        <CloseIcon
+          titleAccess="doesn't follow the rule"
+          className={`${classes.mark} ${classes.fail}`}
+        />
+      );
+    }
     return (
       <Box className={classes.line}>
         <Typography variant="body2" className={classes.lineLabel}>
           {props.label}
         </Typography>
-        <Typography variant="body2" className={classes.lineValue}>
-          {props.value}
-        </Typography>
+        <Box className={classes.lineEnd}>
+          <Typography variant="body2" className={classes.lineValue}>
+            {props.value}
+            {mark}
+          </Typography>
+          {props.hint && (
+            <Typography variant="caption" color="textSecondary">
+              {props.hint}
+            </Typography>
+          )}
+        </Box>
       </Box>
     );
   },

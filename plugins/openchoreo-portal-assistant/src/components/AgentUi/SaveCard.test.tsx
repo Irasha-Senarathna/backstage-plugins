@@ -67,6 +67,53 @@ describe('SaveCard', () => {
     );
   });
 
+  it('shows the test it was tried in, a tick or cross per fact', async () => {
+    const [root, ...rest] = saveCards.edit.createSurface.components;
+    const tested = {
+      ...saveCards.edit,
+      createSurface: {
+        ...saveCards.edit.createSurface,
+        components: [
+          {
+            ...root,
+            resultTitle: 'Tested on order-api: Failed',
+            result: ['result_0', 'result_1'],
+          },
+          ...rest,
+          {
+            id: 'result_0',
+            component: 'RuleLine',
+            label: 'Visibility',
+            value: 'public',
+            mark: 'fail',
+            hint: 'the rule wants private',
+          },
+          {
+            id: 'result_1',
+            component: 'RuleLine',
+            label: 'Archived',
+            value: 'No',
+            mark: 'pass',
+          },
+        ],
+      },
+    };
+    render(<AgentUi messages={[tested]} onAction={jest.fn()} />);
+
+    const card = await screen.findByRole('group', { name: /^Save check/ });
+    expect(
+      within(card).getByText('Tested on order-api: Failed'),
+    ).toBeInTheDocument();
+    expect(within(card).getByText('public')).toBeInTheDocument();
+    expect(
+      within(card).getByTitle("doesn't follow the rule"),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByText('the rule wants private'),
+    ).toBeInTheDocument();
+    expect(within(card).getByTitle('follows the rule')).toBeInTheDocument();
+  });
+
   it('has no note when the reply has no words of its own', async () => {
     render(
       <AgentUi
