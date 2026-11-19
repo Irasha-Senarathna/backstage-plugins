@@ -55,7 +55,7 @@ import {
   levelWordsFrom,
   type LevelWords,
 } from './ExperiencePicker';
-import { SavedNextStep } from './SavedNextStep';
+import { SHOW_FACTS, SavedNextStep } from './SavedNextStep';
 
 /**
  * Strip ``<comp:NAME>`` / ``<proj:NAME>`` / ``<env:NAME>`` /
@@ -347,6 +347,10 @@ export const AssistantChatDrawer = ({
   // card of each chat (not remembered for the next one). The picker's words
   // as they were at the pick, so the card stays the same in the chat.
   const [experience, setExperience] = useState<Experience>();
+  // The level ticked in the picker. The chat can move on to another level
+  // (a beginner who saved their check asks for the facts list) while the
+  // picker keeps the one picked.
+  const [pickedLevel, setPickedLevel] = useState<Experience>();
   const [pickedWords, setPickedWords] = useState<LevelWords>();
   const baseScope = useMemo(() => {
     const fromPath = deriveScopeFromPath(location.pathname);
@@ -508,7 +512,8 @@ export const AssistantChatDrawer = ({
         ui?: unknown[];
         handedOff?: boolean;
       }
-    | { kind: 'next'; saved: SavedCheck };
+    // offer: a beginner's new check, so it offers what to do next.
+    | { kind: 'next'; saved: SavedCheck; offer?: boolean };
 
   /** Whether an item carries a save card (as A2UI or the plain card). */
   const hasSave = (item: ChatItem) =>
@@ -520,7 +525,10 @@ export const AssistantChatDrawer = ({
   const wasOpen = useRef(open);
   const timelineEmpty = timeline.length === 0;
   useEffect(() => {
-    if (open && !wasOpen.current && timelineEmpty) setExperience(undefined);
+    if (open && !wasOpen.current && timelineEmpty) {
+      setExperience(undefined);
+      setPickedLevel(undefined);
+    }
     wasOpen.current = open;
   }, [open, timelineEmpty]);
   const [input, setInput] = useState('');
@@ -640,6 +648,7 @@ export const AssistantChatDrawer = ({
     setProgress(null);
     setComposerHint(null);
     setExperience(undefined);
+    setPickedLevel(undefined);
     setPickedWords(undefined);
     setError(null);
     // expandedPrompts is keyed by timeline index, so it must be wiped
@@ -713,12 +722,17 @@ export const AssistantChatDrawer = ({
         resetHistory?: boolean;
         // Added to this turn's scope only (e.g. the level just picked).
         scope?: Partial<ChatScope>;
+        // About a new check, not the one saved in this chat.
+        newCheck?: boolean;
       },
     ) => {
       const trimmed = rawText.trim();
       if (!trimmed || isSending) return;
       const turn = ++turnRef.current;
-      const turnScope = options?.scope ? { ...scope, ...options.scope } : scope;
+      const chatScope = options?.newCheck ? baseScope : scope;
+      const turnScope = options?.scope
+        ? { ...chatScope, ...options.scope }
+        : chatScope;
 
       const userItem: ChatItem = {
         kind: 'message',
@@ -866,7 +880,7 @@ export const AssistantChatDrawer = ({
         abortRef.current = null;
       }
     },
-    [api, isSending, messageHistory, scope],
+    [api, isSending, messageHistory, scope, baseScope],
   );
 
   const handleSend = useCallback(async () => {
@@ -888,16 +902,30 @@ export const AssistantChatDrawer = ({
     [sendMessage],
   );
 
-  // A save card saved a check: refresh the page's check list, carry on with
-  // the saved check, and offer to try it on a component.
+  // A save card saved a check: refresh the page's check list and carry on
+  // with the saved check. A beginner's new check also offers what to do next.
   const handleSaved = useCallback(
     (_result: ConfirmResult, saved: SavedCheck) => {
       onChecksChanged?.();
       setSavedCheck(saved);
-      setTimeline(prev => [...prev, { kind: 'next', saved }]);
+      const offer = experience === 'beginner' && saved.kind === 'create';
+      setTimeline(prev => [...prev, { kind: 'next', saved, offer }]);
     },
-    [onChecksChanged],
+    [onChecksChanged, experience],
   );
+
+  // After a beginner's first check: the facts list, as a user familiar with
+  // checks sees it, and the rest of the chat suits that level. A new check,
+  // not a change to the one just saved.
+  const showFacts = useCallback(() => {
+    if (isSending) return;
+    setSavedCheck(undefined);
+    setExperience('experienced');
+    void sendMessage(SHOW_FACTS.label, {
+      newCheck: true,
+      scope: { experience: 'experienced', welcome: true },
+    });
+  }, [isSending, sendMessage]);
 
   // The full ref ("component:default/order-api") so the agent never guesses
   // a namespace; the wording is what its test-only path recognises.
@@ -944,6 +972,7 @@ export const AssistantChatDrawer = ({
       if (!level || isSending) return;
       setPickedWords(levelWords);
       setExperience(value);
+      setPickedLevel(value);
       void sendMessage(level.message, {
         scope: { experience: value, welcome: true },
       });
@@ -1126,8 +1155,8 @@ export const AssistantChatDrawer = ({
                 <Box className={`${classes.message} ${classes.assistant}`}>
                   <ExperiencePicker
                     onPick={pickExperience}
-                    words={experience ? pickedWords : levelWords}
-                    selected={experience}
+                    words={pickedLevel ? pickedWords : levelWords}
+                    selected={pickedLevel}
                     // Read-only once the chat started without a level.
                     disabled={isSending || timeline.length > 0}
                     onSomethingElse={() =>
@@ -1287,7 +1316,30 @@ export const AssistantChatDrawer = ({
                     key={`n-${i}`}
                     className={`${classes.message} ${classes.assistant}`}
                   >
-                    <SavedNextStep saved={item.saved} />
+                    <SavedNextStep
+                      saved={item.saved}
+                      next={
+                        item.offer
+                          ? {
+                              onShowFacts: showFacts,
+                              onSomethingElse: () => {
+                                // Their own rule: a new check too.
+                                setSavedCheck(undefined);
+                                composer?.focus('Tell me what you need');
+                              },
+                              picked: (() => {
+                                const after = timeline[i + 1];
+                                return (
+                                  after?.kind === 'message' &&
+                                  after.role === 'user' &&
+                                  after.content === SHOW_FACTS.label
+                                );
+                              })(),
+                              disabled: isSending || i < timeline.length - 1,
+                            }
+                          : undefined
+                      }
+                    />
                   </Box>
                 );
               }

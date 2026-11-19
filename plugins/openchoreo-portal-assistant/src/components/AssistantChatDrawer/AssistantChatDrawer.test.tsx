@@ -872,6 +872,10 @@ describe('AssistantChatDrawer after a save', () => {
       screen.queryByRole('textbox', { name: 'Component to test on' }),
     ).toBeNull();
     expect(screen.queryByText(/try it on a component/i)).toBeNull();
+    // Only a beginner is offered what to do next.
+    expect(
+      screen.queryByRole('button', { name: 'Show me the available facts' }),
+    ).toBeNull();
     // The level picker stays at the top, as the chat opened with it.
     expect(
       screen.getByRole('group', { name: 'How would you like to work?' }),
@@ -900,6 +904,58 @@ describe('AssistantChatDrawer after a save', () => {
       currentRule: rule,
       selectedFactIds: ['githubRepositoryFactRetriever'],
     });
+  });
+
+  it('offers a beginner the facts list after saving, as a new check', async () => {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await pickLevel('New to checks');
+    await draftTurn(
+      'Try an example: the default branch must be protected',
+      't1',
+    );
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: 'Save as draft' }));
+    });
+
+    const next = screen.getByRole('group', { name: 'Saved as a draft' });
+    expect(
+      within(next).getByText(
+        /what else you can check, or do you have your own rule/,
+      ),
+    ).toBeInTheDocument();
+    expect(
+      within(next).getByRole('button', { name: 'Tell me something else' }),
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      within(next).getByRole('button', { name: 'Show me the available facts' }),
+    );
+
+    // The familiar user's welcome, for a new check: not the saved one.
+    expect(holder.lastRequest?.messages.at(-1)).toEqual({
+      role: 'user',
+      content: 'Show me the available facts',
+    });
+    expect(holder.lastRequest?.scope).toMatchObject({
+      experience: 'experienced',
+      welcome: true,
+    });
+    expect(holder.lastRequest?.scope?.checkId).toBeUndefined();
+    // The option stays ticked; the picker keeps the level picked first.
+    expect(
+      within(next).getByRole('button', { name: 'Show me the available facts' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      within(
+        screen.getByRole('group', { name: 'How would you like to work?' }),
+      ).getByRole('button', { name: /^New to checks/ }),
+    ).toHaveAttribute('aria-pressed', 'true');
   });
 
   it('tests a draft from its save card before it is saved', async () => {
