@@ -884,8 +884,7 @@ describe('AssistantChatDrawer after a save', () => {
     expect(holder.lastRequest?.messages).toEqual([
       {
         role: 'user',
-        content:
-          "I'm familiar with checks. Show me the facts and help me write the rule.",
+        content: "I'm familiar with checks. Show me the available facts.",
       },
       { role: 'assistant', content: 'Welcome!' },
       { role: 'user', content: 'Repos must not be archived' },
@@ -1658,14 +1657,12 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     const picker = await screen.findByRole('group', {
       name: 'Let’s build a check',
     });
+    // The options keep their own words: each sends exactly what it says.
     expect(
       within(picker).getByText('Walk me through it, with examples'),
     ).toBeInTheDocument();
-    // A level it left out keeps the built-in words.
     expect(
-      within(picker).getByText(
-        "Show me the facts; I'll describe or write the rule",
-      ),
+      within(picker).getByText('Show me the available facts'),
     ).toBeInTheDocument();
     expect(within(picker).getAllByRole('button')).toHaveLength(2);
     // Asked before any level, and not part of the chat.
@@ -1706,7 +1703,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(holder.lastRequest?.messages).toEqual([
       {
         role: 'user',
-        content: "I'm new to security checks. Please guide me step by step.",
+        content: "I'm new to checks. Walk me through it, with examples.",
       },
     ]);
     expect(holder.lastRequest?.scope).toMatchObject({

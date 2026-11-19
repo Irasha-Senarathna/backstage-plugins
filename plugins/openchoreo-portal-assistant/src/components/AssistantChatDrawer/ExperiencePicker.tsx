@@ -9,9 +9,10 @@ import type { Experience } from '../../api/PortalAssistantApi';
 import { useCardStyles } from '../AgentUi/cardStyles';
 
 /**
- * The levels a check authoring user picks from, in the order shown, and
- * the message a pick sends as the chat's first: the agent answers it with
- * the welcome for that level.
+ * The levels a check authoring user picks from, in the order shown. A pick
+ * sends exactly what the option says (its label and description) as the
+ * chat's first message; the agent answers it with the welcome for that
+ * level.
  */
 export const EXPERIENCE_LEVELS: {
   value: Experience;
@@ -23,53 +24,36 @@ export const EXPERIENCE_LEVELS: {
     value: 'beginner',
     label: 'New to checks',
     description: 'Walk me through it, with examples',
-    message: "I'm new to security checks. Please guide me step by step.",
+    message: "I'm new to checks. Walk me through it, with examples.",
   },
   {
     value: 'experienced',
     label: "I'm familiar with checks",
-    description: "Show me the facts; I'll describe or write the rule",
-    message:
-      "I'm familiar with checks. Show me the facts and help me write the rule.",
+    description: 'Show me the available facts',
+    message: "I'm familiar with checks. Show me the available facts.",
   },
 ];
 
 /** The picker's words as the assistant wrote them (all optional). */
-export type LevelWords = {
-  title?: string;
-  summary?: string;
-  descriptions: Partial<Record<Experience, string>>;
-};
+export type LevelWords = { title?: string; summary?: string };
 
-type Component = {
-  component?: string;
-  title?: unknown;
-  summary?: unknown;
-  label?: unknown;
-  value?: unknown;
-};
+type Component = { component?: string; title?: unknown; summary?: unknown };
 
 /**
  * The words of the assistant's opening that asks how the user wants to work
- * (the agent's level_card_surface): its title and summary, and the line it
- * wrote for each level. Undefined when the messages carry no such card.
+ * (the agent's level_card_surface): its title and summary. The options keep
+ * their own words, so each sends exactly what it says. Undefined when the
+ * messages carry no such card.
  */
 export function levelWordsFrom(messages: unknown[]): LevelWords | undefined {
   const components = (
     messages[0] as { createSurface?: { components?: Component[] } } | undefined
   )?.createSurface?.components;
   const root = components?.find(c => c.component === 'ReplyCard');
-  if (!components || !root) return undefined;
+  if (!root) return undefined;
   const text = (value: unknown) =>
     typeof value === 'string' && value.trim() ? value.trim() : undefined;
-  const descriptions: LevelWords['descriptions'] = {};
-  for (const line of components) {
-    if (line.component !== 'ReplyLine') continue;
-    const level = EXPERIENCE_LEVELS.find(l => l.label === line.label);
-    const value = text(line.value);
-    if (level && value) descriptions[level.value] = value;
-  }
-  return { title: text(root.title), summary: text(root.summary), descriptions };
+  return { title: text(root.title), summary: text(root.summary) };
 }
 
 const useStyles = makeStyles(theme => ({
@@ -162,7 +146,7 @@ export const ExperiencePicker = ({
                 component="span"
                 className={classes.rowDescription}
               >
-                {words?.descriptions[level.value] ?? level.description}
+                {level.description}
               </Typography>
             </span>
             {selected === level.value ? (
