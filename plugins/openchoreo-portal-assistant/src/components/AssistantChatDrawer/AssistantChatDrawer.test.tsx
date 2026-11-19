@@ -1657,7 +1657,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(
       within(picker).getByText('Show me the available facts'),
     ).toBeInTheDocument();
-    // Two levels, and Write your own.
+    // Two levels, and Tell me something else.
     expect(within(picker).getAllByRole('button')).toHaveLength(3);
     // Asked before any level, and not part of the chat.
     expect(withWelcome.streamWelcome.mock.calls[0][0]).not.toHaveProperty(
@@ -1776,7 +1776,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       within(intro).getByRole('button', { name: 'Explain this rule' }),
     ).toBeEnabled();
     expect(
-      within(intro).getByRole('button', { name: 'Write your own' }),
+      within(intro).getByRole('button', { name: 'Tell me something else' }),
     ).toBeEnabled();
     expect(
       screen.queryByRole('group', { name: 'How would you like to work?' }),
@@ -1797,7 +1797,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(holder.lastRequest?.scope).not.toHaveProperty('welcome');
   });
 
-  it('offers Write your own under the levels, pointing to the message box', async () => {
+  it('offers Tell me something else under the levels, pointing to the message box', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -1809,7 +1809,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     });
 
     fireEvent.click(
-      within(picker).getByRole('button', { name: 'Write your own' }),
+      within(picker).getByRole('button', { name: 'Tell me something else' }),
     );
 
     const box = screen.getByPlaceholderText('Tell me what you need');
@@ -1831,7 +1831,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       within(kept).getByRole('button', { name: /^New to checks/ }),
     ).toBeDisabled();
     expect(
-      within(kept).getByRole('button', { name: 'Write your own' }),
+      within(kept).getByRole('button', { name: 'Tell me something else' }),
     ).toBeDisabled();
   });
 

@@ -74,7 +74,7 @@ export const ExperiencePicker = ({
   disabled = false,
 }: {
   onPick: (value: Experience) => void;
-  /** "Write your own": the user types their own request instead. */
+  /** "Tell me something else": the user types their own request instead. */
   onSomethingElse?: () => void;
   /** The chat moved on without a level: the card is read-only. */
   disabled?: boolean;
