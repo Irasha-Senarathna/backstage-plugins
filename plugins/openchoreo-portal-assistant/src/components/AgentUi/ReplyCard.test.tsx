@@ -98,7 +98,7 @@ describe('ReplyCard', () => {
     expect(onAction).not.toHaveBeenCalled();
   });
 
-  it('wraps a long value under its label instead of squeezing the label', async () => {
+  it('puts every value under its label, so short and long lines line up', async () => {
     render(<AgentUi messages={[replyCards.longValues]} onAction={jest.fn()} />);
 
     const card = await screen.findByRole('group', {
@@ -108,10 +108,10 @@ describe('ReplyCard', () => {
     const value = within(card).getByText(
       'Whether the evaluated branch has a CODEOWNERS file in .github/, the root or docs/',
     );
-    // The row wraps; the value may break lines and the label keeps a width.
-    expect(getComputedStyle(label.parentElement!).flexWrap).toBe('wrap');
+    // Label above value, one under the other; the value may break lines.
+    expect(getComputedStyle(label.parentElement!).display).toBe('grid');
+    expect(label.parentElement).toBe(value.parentElement);
     expect(getComputedStyle(value).whiteSpace).not.toBe('nowrap');
-    expect(getComputedStyle(label).minWidth).toBe('min(10em, 100%)');
   });
 
   it('replaces the reply text', () => {

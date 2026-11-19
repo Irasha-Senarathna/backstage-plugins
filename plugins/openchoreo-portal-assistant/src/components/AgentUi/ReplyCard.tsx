@@ -50,25 +50,18 @@ export const ReplyLineApi = {
 };
 
 // Unlike RuleLine (short values like "3 or more"), the model's values can
-// be longer: label and value both wrap, and a value too long to sit beside
-// its label moves under it. Nothing is cut off or squeezed to a letter.
+// be a sentence: every value sits under its label, so a card's lines always
+// line up the same way, short or long. Nothing is cut off.
 const useStyles = makeStyles(theme => ({
   line: {
-    display: 'flex',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    columnGap: theme.spacing(1.5),
+    display: 'grid',
     rowGap: theme.spacing(0.25),
   },
   label: {
-    flex: '1 1 40%',
-    minWidth: 'min(10em, 100%)',
     color: theme.palette.text.secondary,
     overflowWrap: 'anywhere',
   },
   value: {
-    flex: '0 1 auto',
-    maxWidth: '100%',
     fontWeight: 600,
     color: theme.palette.text.primary,
     overflowWrap: 'anywhere',
