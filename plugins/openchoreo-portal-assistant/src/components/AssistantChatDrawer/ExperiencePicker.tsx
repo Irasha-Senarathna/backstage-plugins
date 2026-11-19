@@ -98,7 +98,7 @@ export const ExperiencePicker = ({
       </Box>
       <Typography variant="body1" className={cardClasses.summary}>
         {words?.summary ??
-          "Checks make sure every service follows your security rules. I'll write the check from your rule and test it on a service before you save it. How would you like to start?"}
+          "Checks help every team follow your security standards. Tell me what you'd like to make sure of, and I'll write the check and test it with you. How would you like to start?"}
       </Typography>
       <Box className={`${cardClasses.section} ${classes.rows}`}>
         {EXPERIENCE_LEVELS.map(level => (
