@@ -89,7 +89,12 @@ const saved = (overrides: Partial<ConfirmResult> = {}): ConfirmResult => ({
 const actionButtons = () =>
   screen
     .getAllByRole('button')
-    .map(button => button.textContent)
+    .map(button =>
+      // An option row is named by its label; its description isn't part of it.
+      button.hasAttribute('aria-pressed')
+        ? button.getAttribute('aria-label')
+        : button.textContent,
+    )
     .filter(text => text);
 
 async function click(name: string) {
@@ -118,8 +123,9 @@ describe('ConfirmCard', () => {
     expect(screen.getAllByText('Default branch protection')).toHaveLength(1);
     expect(screen.getByText('Rule is valid')).toBeInTheDocument();
     expect(actionButtons()).toEqual(['Save as draft', 'Save and publish']);
+    // Each option says what it does.
     expect(
-      screen.getByText("Publishing changes every entity's score at once."),
+      screen.getByText("Every entity's score includes it at once"),
     ).toBeInTheDocument();
   });
 
@@ -149,8 +155,16 @@ describe('ConfirmCard', () => {
       status: 'published',
       wasPublished: false,
     });
-    // One save per card.
-    expect(screen.queryByRole('button', { name: /save/i })).toBeNull();
+    // One save per card: the option picked stays, ticked; none can be clicked.
+    expect(
+      screen.getByRole('button', { name: 'Save and publish' }),
+    ).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Save and publish' }),
+    ).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: 'Save as draft' }),
+    ).toBeDisabled();
   });
 
   it('passes on a new check as saved, keeping its name when no text is applied', async () => {
@@ -295,9 +309,7 @@ describe('ConfirmCard', () => {
       'Save as draft (unpublish)',
     ]);
     expect(
-      screen.getByText(
-        "This check is published: saving changes every entity's score at once.",
-      ),
+      screen.getByText('Stops scoring until you publish it again'),
     ).toBeInTheDocument();
   });
 

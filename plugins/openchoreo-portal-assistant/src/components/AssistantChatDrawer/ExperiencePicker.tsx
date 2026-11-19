@@ -1,12 +1,10 @@
 import Box from '@material-ui/core/Box';
-import ButtonBase from '@material-ui/core/ButtonBase';
 import Typography from '@material-ui/core/Typography';
-import { alpha, makeStyles } from '@material-ui/core/styles';
-import ArrowForwardIcon from '@material-ui/icons/ArrowForward';
-import CheckCircleIcon from '@material-ui/icons/CheckCircle';
+import { makeStyles } from '@material-ui/core/styles';
 import EmojiObjectsOutlinedIcon from '@material-ui/icons/EmojiObjectsOutlined';
 import type { Experience } from '../../api/PortalAssistantApi';
 import { SomethingElseButton } from '../AgentUi/AskCard';
+import { OptionRow } from '../AgentUi/OptionRow';
 import { useCardStyles } from '../AgentUi/cardStyles';
 
 /**
@@ -59,33 +57,6 @@ export function levelWordsFrom(messages: unknown[]): LevelWords | undefined {
 
 const useStyles = makeStyles(theme => ({
   rows: { display: 'grid', gap: theme.spacing(1) },
-  row: {
-    display: 'flex',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    gap: theme.spacing(1.25),
-    width: '100%',
-    textAlign: 'left',
-    padding: theme.spacing(0.875, 1.25),
-    border: `1px solid ${alpha(theme.palette.primary.main, 0.55)}`,
-    borderRadius: theme.shape.borderRadius,
-    color: theme.palette.text.primary,
-    '& svg': { fontSize: 16, color: theme.palette.primary.main },
-    '&:hover': { backgroundColor: alpha(theme.palette.primary.main, 0.12) },
-    '&.Mui-focusVisible': {
-      outline: `2px solid ${theme.palette.primary.main}`,
-      outlineOffset: 2,
-    },
-  },
-  // The level picked: kept in view, ticked; the others step back.
-  rowOn: {
-    backgroundColor: alpha(theme.palette.primary.main, 0.16),
-    '&.Mui-disabled': { color: theme.palette.text.primary },
-  },
-  rowOff: { '&.Mui-disabled': { opacity: 0.5 } },
-  rowText: { display: 'grid', gap: 2 },
-  rowLabel: { fontWeight: 500 },
-  rowDescription: { color: theme.palette.text.secondary },
 }));
 
 /**
@@ -131,37 +102,14 @@ export const ExperiencePicker = ({
       </Typography>
       <Box className={`${cardClasses.section} ${classes.rows}`}>
         {EXPERIENCE_LEVELS.map(level => (
-          <ButtonBase
+          <OptionRow
             key={level.value}
-            className={`${classes.row} ${
-              selected === level.value ? classes.rowOn : classes.rowOff
-            }`}
+            label={level.label}
+            description={level.description}
+            selected={selected === level.value}
             disabled={!!selected || disabled}
-            aria-pressed={selected === level.value}
             onClick={() => onPick(level.value)}
-          >
-            <span className={classes.rowText}>
-              <Typography
-                variant="body2"
-                component="span"
-                className={classes.rowLabel}
-              >
-                {level.label}
-              </Typography>
-              <Typography
-                variant="caption"
-                component="span"
-                className={classes.rowDescription}
-              >
-                {level.description}
-              </Typography>
-            </span>
-            {selected === level.value ? (
-              <CheckCircleIcon aria-hidden="true" />
-            ) : (
-              <ArrowForwardIcon aria-hidden="true" />
-            )}
-          </ButtonBase>
+          />
         ))}
       </Box>
       {onSomethingElse && (

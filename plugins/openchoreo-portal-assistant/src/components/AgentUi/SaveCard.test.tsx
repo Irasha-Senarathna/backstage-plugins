@@ -22,7 +22,12 @@ jest.mock('@backstage/core-plugin-api', () => ({
 const buttonTexts = (card: HTMLElement) =>
   within(card)
     .getAllByRole('button')
-    .map(button => button.textContent)
+    .map(button =>
+      // An option row is named by its label; its description isn't part of it.
+      button.hasAttribute('aria-pressed')
+        ? button.getAttribute('aria-label')
+        : button.textContent,
+    )
     .filter(text => text);
 
 beforeEach(() => {

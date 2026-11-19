@@ -22,6 +22,7 @@ import {
   type ConfirmResult,
 } from '../../api/PortalAssistantApi';
 import { useButtonStyles, useCardStyles } from '../AgentUi/cardStyles';
+import { OptionRow } from '../AgentUi/OptionRow';
 
 /** The check as it is after a save, for the chat to carry on with it. */
 export type SavedCheck = {
@@ -122,6 +123,7 @@ const useStyles = makeStyles(theme => ({
     alignItems: 'flex-start',
     gap: theme.spacing(0.5),
   },
+  options: { display: 'grid', gap: theme.spacing(1) },
   buttons: {
     display: 'flex',
     flexWrap: 'wrap',
@@ -197,25 +199,41 @@ const RuleView = ({ ruleJson }: { ruleJson: string }) => {
   );
 };
 
-type Choice = { status: CheckStatus; label: string; primary?: boolean };
+type Choice = { status: CheckStatus; label: string; description: string };
 
 /** The buttons the card offers, by kind and the check's current status. */
 function choicesFor(card: ConfirmationRequired): Choice[] {
   if (card.kind === 'update' && card.status === 'published') {
     return [
-      { status: 'published', label: 'Save and keep published', primary: true },
-      { status: 'draft', label: 'Save as draft (unpublish)' },
+      {
+        status: 'published',
+        label: 'Save and keep published',
+        description: "Every entity's score uses the new rule at once",
+      },
+      {
+        status: 'draft',
+        label: 'Save as draft (unpublish)',
+        description: 'Stops scoring until you publish it again',
+      },
     ];
   }
   return [
-    { status: 'draft', label: 'Save as draft', primary: true },
-    { status: 'published', label: 'Save and publish' },
+    {
+      status: 'draft',
+      label: 'Save as draft',
+      description: "Keep it to review; scores don't change yet",
+    },
+    {
+      status: 'published',
+      label: 'Save and publish',
+      description: "Every entity's score includes it at once",
+    },
   ];
 }
 
 type Phase =
   | { name: 'open' }
-  | { name: 'saving' }
+  | { name: 'saving'; asked: CheckStatus }
   | { name: 'saved'; result: ConfirmResult; asked: CheckStatus }
   | { name: 'failed'; message: string }
   | { name: 'cancelled' };
@@ -272,7 +290,7 @@ export const ConfirmCard = ({
   const isNew = card.kind === 'create';
 
   const save = async (status: CheckStatus) => {
-    setPhase({ name: 'saving' });
+    setPhase({ name: 'saving', asked: status });
     try {
       const result = await api.confirmChange(card.token, status, applyTexts);
       setPhase({ name: 'saved', result, asked: status });
@@ -499,56 +517,51 @@ export const ConfirmCard = ({
             A newer version of this check is below.
           </Typography>
         )}
-        {(open || phase.name === 'saving') && (
-          <>
-            {/* No Cancel, and no Skip: a valid card goes on to the test, then
-                to saving. A rule that can't be saved can be dismissed. */}
-            {(!card.valid || !testFirst) && (
-              <Box className={classes.buttons}>
-                {card.valid &&
-                  choicesFor(card).map(choice => (
-                    <Button
-                      key={choice.status}
-                      size="small"
-                      variant={choice.primary ? 'contained' : 'outlined'}
-                      className={`${buttonClasses.button} ${
-                        choice.primary
-                          ? buttonClasses.primary
-                          : buttonClasses.outlined
-                      }`}
-                      disabled={phase.name === 'saving'}
-                      onClick={() => save(choice.status)}
-                    >
-                      {choice.label}
-                    </Button>
-                  ))}
-                {!card.valid && (
-                  <Button
-                    size="small"
-                    className={`${buttonClasses.button} ${buttonClasses.borderless}`}
-                    onClick={() => setPhase({ name: 'cancelled' })}
-                  >
-                    Dismiss
-                  </Button>
-                )}
-              </Box>
-            )}
-            {testFirst && (
-              <Typography variant="caption" color="textSecondary">
-                Save as draft and Save and publish come after the test.
-              </Typography>
-            )}
-            {card.valid && !testFirst && (
-              <Typography variant="caption" color="textSecondary">
-                {card.status === 'published'
-                  ? "This check is published: saving changes every entity's score at once."
-                  : "Publishing changes every entity's score at once."}
-              </Typography>
-            )}
-            {phase.name === 'saving' && (
-              <Typography variant="body2">Saving…</Typography>
-            )}
-          </>
+        {/* The save choices, as options: the one picked stays in view,
+            ticked (a spinner while it saves). No Cancel, and no Skip: a
+            valid card goes on to the test, then to saving. A rule that
+            can't be saved can be dismissed. */}
+        {card.valid &&
+          !testFirst &&
+          (open || phase.name === 'saving' || phase.name === 'saved') && (
+            <Box className={classes.options}>
+              {choicesFor(card).map(choice => {
+                const asked =
+                  phase.name === 'saving' || phase.name === 'saved'
+                    ? phase.asked
+                    : undefined;
+                return (
+                  <OptionRow
+                    key={choice.status}
+                    label={choice.label}
+                    description={choice.description}
+                    selected={asked === choice.status}
+                    busy={phase.name === 'saving' && asked === choice.status}
+                    disabled={!open}
+                    onClick={() => save(choice.status)}
+                  />
+                );
+              })}
+            </Box>
+          )}
+        {phase.name === 'saving' && (
+          <Typography variant="body2">Saving…</Typography>
+        )}
+        {open && testFirst && (
+          <Typography variant="caption" color="textSecondary">
+            Save as draft and Save and publish come after the test.
+          </Typography>
+        )}
+        {open && !card.valid && (
+          <Box className={classes.buttons}>
+            <Button
+              size="small"
+              className={`${buttonClasses.button} ${buttonClasses.borderless}`}
+              onClick={() => setPhase({ name: 'cancelled' })}
+            >
+              Dismiss
+            </Button>
+          </Box>
         )}
 
         {phase.name === 'saved' && (
