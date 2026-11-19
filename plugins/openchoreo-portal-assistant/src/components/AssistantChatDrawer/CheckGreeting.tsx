@@ -58,17 +58,17 @@ export const CheckGreeting = () => {
     <Box
       className={classes.card}
       role="note"
-      aria-label="Hi there! Let's turn your rules into checks that keep every component in shape."
+      aria-label="Hi, security team! Turn your security policies into checks that run on every component."
     >
       <span className={classes.avatar} aria-hidden="true">
         <span className={classes.hand}>👋</span>
       </span>
       <span className={classes.text}>
         <Typography variant="subtitle1" className={classes.title}>
-          Hi there!
+          Hi, security team!
         </Typography>
         <Typography variant="body2" className={classes.line}>
-          Let's turn your rules into checks that keep every component in shape.
+          Turn your security policies into checks that run on every component.
         </Typography>
       </span>
     </Box>
