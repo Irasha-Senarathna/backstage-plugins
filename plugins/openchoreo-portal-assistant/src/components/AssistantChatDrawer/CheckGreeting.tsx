@@ -58,7 +58,7 @@ export const CheckGreeting = () => {
     <Box
       className={classes.card}
       role="note"
-      aria-label="Hi, security team! Turn your security policies into checks that run on every component."
+      aria-label="Hi, security team! Make sure every team follows your security standards."
     >
       <span className={classes.avatar} aria-hidden="true">
         <span className={classes.hand}>👋</span>
@@ -68,7 +68,7 @@ export const CheckGreeting = () => {
           Hi, security team!
         </Typography>
         <Typography variant="body2" className={classes.line}>
-          Turn your security policies into checks that run on every component.
+          Make sure every team follows your security standards.
         </Typography>
       </span>
     </Box>
