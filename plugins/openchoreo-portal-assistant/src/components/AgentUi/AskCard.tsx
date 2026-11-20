@@ -27,7 +27,11 @@ import {
   useCardStyles,
   type ChildRef,
 } from './cardStyles';
-import { AgentUiComposerContext, AgentUiDisabled } from './context';
+import {
+  AgentUiComposerContext,
+  AgentUiDisabled,
+  AgentUiInOptions,
+} from './context';
 
 /**
  * A check edit reply that asks instead of proposing a rule, as a card: the
@@ -223,8 +227,13 @@ const useStyles = makeStyles(theme => {
       padding: theme.spacing(1.25, 1.75),
       borderTop: `1px solid ${theme.palette.divider}`,
     },
-    // "Tell me something else": one button, the width of its words.
-    own: { width: 'auto', gridTemplateColumns: 'auto auto' },
+    // "Tell me something else": one button, the width of its words, on the
+    // options' left edge.
+    own: {
+      width: 'auto',
+      justifySelf: 'start',
+      gridTemplateColumns: 'auto auto',
+    },
     field: {
       ...control,
       flex: 1,
@@ -401,18 +410,34 @@ export const AskCard = createComponentImplementation(
           {statement && (
             <Typography variant="body1" className={cardClasses.summary}>
               {statement}
-              {question && (
-                <>
-                  {' '}
-                  <span className={cardClasses.question}>{question}</span>
-                </>
-              )}
             </Typography>
           )}
           {section('Current rule', props.current)}
           {section('Change a value', props.editors, true)}
-          {section('Pick one', props.options, true)}
-          {children(props.answer, buildChild)}
+          {question && (
+            <Typography
+              variant="body1"
+              className={`${cardClasses.summary} ${cardClasses.askBelow}`}
+            >
+              <span className={cardClasses.question}>{question}</span>
+            </Typography>
+          )}
+          {composer && (props.options?.length ?? 0) > 0 ? (
+            <Box
+              className={`${cardClasses.section} ${cardClasses.changeSection}`}
+            >
+              <span className={cardClasses.sectionLabel}>Pick one</span>
+              {children(props.options, buildChild)}
+              <AgentUiInOptions.Provider value>
+                {children(props.answer, buildChild)}
+              </AgentUiInOptions.Provider>
+            </Box>
+          ) : (
+            <>
+              {section('Pick one', props.options, true)}
+              {children(props.answer, buildChild)}
+            </>
+          )}
           <Box className={cardClasses.footer}>
             {children(props.footer, buildChild)}
           </Box>
@@ -587,7 +612,7 @@ export const AskOption = createComponentImplementation(
 /**
  * "Tell me something else": points the user to the drawer's message box to type
  * their own request. Used under a card's suggestions and under the level
- * picker.
+ * picker, as one more row on their left edge.
  */
 export const SomethingElseButton = ({
   disabled,
@@ -598,18 +623,16 @@ export const SomethingElseButton = ({
 }) => {
   const classes = useStyles();
   return (
-    <Box className={classes.answer}>
-      <ButtonBase
-        className={`${classes.option} ${classes.optionButton} ${classes.own}`}
-        disabled={disabled}
-        onClick={onClick}
-      >
-        <EditOutlinedIcon aria-hidden="true" />
-        <Typography variant="body2" component="span">
-          Tell me something else
-        </Typography>
-      </ButtonBase>
-    </Box>
+    <ButtonBase
+      className={`${classes.option} ${classes.optionButton} ${classes.own}`}
+      disabled={disabled}
+      onClick={onClick}
+    >
+      <EditOutlinedIcon aria-hidden="true" />
+      <Typography variant="body2" component="span">
+        Tell me something else
+      </Typography>
+    </ButtonBase>
   );
 };
 
@@ -620,13 +643,19 @@ export const AskField = createComponentImplementation(
     const disabled = useContext(AgentUiDisabled);
     const { changes } = useContext(AskChanges);
     const composer = useContext(AgentUiComposerContext);
+    const inOptions = useContext(AgentUiInOptions);
     const [text, setText] = useState('');
     if (composer) {
-      return (
+      const button = (
         <SomethingElseButton
           disabled={disabled}
           onClick={() => composer.focus(String(props.placeholder ?? ''))}
         />
+      );
+      return inOptions ? (
+        button
+      ) : (
+        <Box className={classes.answer}>{button}</Box>
       );
     }
     const answer = text.trim();

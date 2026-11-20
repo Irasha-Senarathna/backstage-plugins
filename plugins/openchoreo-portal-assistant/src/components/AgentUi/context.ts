@@ -6,6 +6,12 @@ import { createContext, type ReactNode } from 'react';
 export const AgentUiDisabled = createContext(false);
 
 /**
+ * True under a card's options: "Tell me something else" is then one more
+ * row under them, not a section of its own.
+ */
+export const AgentUiInOptions = createContext(false);
+
+/**
  * True when a newer save card came after this reply: its save card can't
  * be saved any more. Unlike AgentUiDisabled, a later test or question
  * leaves a save card usable.

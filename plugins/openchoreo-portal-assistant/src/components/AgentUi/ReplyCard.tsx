@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
 import Box from '@material-ui/core/Box';
 import Typography from '@material-ui/core/Typography';
 import { makeStyles } from '@material-ui/core/styles';
@@ -9,6 +9,7 @@ import { createComponentImplementation } from '@a2ui/react';
 import { CommonSchemas } from '@a2ui/web_core/v1_0';
 import { splitQuestion } from './ChangeCard';
 import { children, useCardStyles } from './cardStyles';
+import { AgentUiComposerContext, AgentUiInOptions } from './context';
 
 /**
  * A check authoring reply as the card the model filled: a title, a short
@@ -83,6 +84,10 @@ export const ReplyCard = createComponentImplementation(
     // the options, so it's read first. Without sections it stays in place.
     const askAfter = !!question && (props.sections?.length ?? 0) > 0;
     const choices = children(props.choices, buildChild);
+    // With the drawer's message box, "Tell me something else" is one more
+    // row under the choices.
+    const composer = useContext(AgentUiComposerContext);
+    const answerInChoices = hasChoices && !!composer;
     return (
       <Box
         className={cardClasses.card}
@@ -132,9 +137,14 @@ export const ReplyCard = createComponentImplementation(
               {props.choicesLabel ?? 'Pick one'}
             </span>
             {choices}
+            {answerInChoices && (
+              <AgentUiInOptions.Provider value>
+                {children(props.answer, buildChild)}
+              </AgentUiInOptions.Provider>
+            )}
           </Box>
         )}
-        {children(props.answer, buildChild)}
+        {!answerInChoices && children(props.answer, buildChild)}
       </Box>
     );
   },

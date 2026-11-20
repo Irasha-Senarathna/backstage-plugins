@@ -111,13 +111,13 @@ export const ExperiencePicker = ({
             onClick={() => onPick(level.value)}
           />
         ))}
+        {onSomethingElse && (
+          <SomethingElseButton
+            disabled={!!selected || disabled}
+            onClick={onSomethingElse}
+          />
+        )}
       </Box>
-      {onSomethingElse && (
-        <SomethingElseButton
-          disabled={!!selected || disabled}
-          onClick={onSomethingElse}
-        />
-      )}
     </Box>
   );
 };

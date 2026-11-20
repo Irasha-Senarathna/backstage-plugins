@@ -578,11 +578,11 @@ export const ConfirmCard = ({
                   nextStep.onShowFacts();
                 }}
               />
+              <SomethingElseButton
+                disabled={!open || factsAsked}
+                onClick={nextStep.onSomethingElse}
+              />
             </Box>
-            <SomethingElseButton
-              disabled={!open || factsAsked}
-              onClick={nextStep.onSomethingElse}
-            />
           </>
         )}
         {card.valid &&
