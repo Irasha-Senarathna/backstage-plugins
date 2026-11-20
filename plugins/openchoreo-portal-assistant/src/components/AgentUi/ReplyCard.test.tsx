@@ -49,6 +49,33 @@ describe('ReplyCard', () => {
     );
   });
 
+  it.each([
+    [
+      'a line after it',
+      'A check has three parts. Do you need more help, or shall I draft it? Tell me below.',
+      'Do you need more help, or shall I draft it? Tell me below.',
+    ],
+    ['only a question', 'Which kind should it run on?', 'Which kind should it run on?'],
+  ])('highlights a question with %s', async (_name, summary, question) => {
+    const card = replyCards.question as any;
+    const message = {
+      ...card,
+      createSurface: {
+        ...card.createSurface,
+        components: card.createSurface.components.map((c: any) =>
+          c.id === 'root' ? { ...c, summary } : c,
+        ),
+      },
+    };
+    render(<AgentUi messages={[message]} onAction={jest.fn()} />);
+
+    const group = await screen.findByRole('group', {
+      name: 'Which entity kind?',
+    });
+    const found = within(group).getByText(question);
+    expect(found.tagName).toBe('SPAN');
+  });
+
   it('asks its question after an explanation in sections', async () => {
     const [root, ...rest] = replyCards.answer.createSurface.components;
     const explained = {
@@ -76,6 +103,38 @@ describe('ReplyCard', () => {
     expect(
       within(card).getByText(/^It passes when the main branch is protected/),
     ).not.toContainElement(question);
+  });
+
+  it('asks a question with a line after it below the facts, in blue', async () => {
+    const [root, ...rest] = replyCards.answer.createSurface.components;
+    const facts = {
+      ...replyCards.answer,
+      createSurface: {
+        ...replyCards.answer.createSurface,
+        components: [
+          {
+            ...root,
+            summary:
+              'These are the facts you can use for code access. Do you have a rule in mind? Tell me in your own words.',
+          },
+          ...rest,
+        ],
+      },
+    };
+    render(<AgentUi messages={[facts]} onAction={jest.fn()} />);
+
+    const card = await screen.findByRole('group', {
+      name: 'What this check does',
+    });
+    const question = within(card).getByText(
+      'Do you have a rule in mind? Tell me in your own words.',
+    );
+    const lastLine = within(card).getByText('Approving reviews required');
+    expect(question.tagName).toBe('SPAN');
+    expect(
+      lastLine.compareDocumentPosition(question) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('sends the sentence of the answer clicked', async () => {

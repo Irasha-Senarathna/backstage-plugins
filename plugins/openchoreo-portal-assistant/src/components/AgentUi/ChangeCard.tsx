@@ -64,10 +64,24 @@ export const OptionTileApi = {
   }),
 };
 
-/** The summary with its closing question, if any, set apart. */
+/**
+ * The summary with its closing question, if any, set apart: the last
+ * sentence ending in "?", with a short line after it ("Tell me below."), or
+ * the whole summary when it is only a question.
+ */
 export const splitQuestion = (summary: string): [string, string] => {
-  const match = summary.match(/^(.*[.!])\s+([^.!?]+\?)$/s);
-  return match ? [match[1], match[2]] : [summary, ''];
+  const text = summary.trim();
+  const end = text.lastIndexOf('?');
+  if (end < 0 || text.length - end > 60) return [summary, ''];
+  const before = text.slice(0, end);
+  const start = Math.max(
+    before.lastIndexOf('. '),
+    before.lastIndexOf('! '),
+    before.lastIndexOf('? '),
+    before.lastIndexOf('.\n'),
+  );
+  const statement = start < 0 ? '' : text.slice(0, start + 1);
+  return [statement, text.slice(start < 0 ? 0 : start + 2)];
 };
 
 export const ChangeCard = createComponentImplementation(
@@ -104,16 +118,18 @@ export const ChangeCard = createComponentImplementation(
         {statement && (
           <Typography variant="body1" className={classes.summary}>
             {statement}
-            {question && (
-              <>
-                {' '}
-                <span className={classes.question}>{question}</span>
-              </>
-            )}
           </Typography>
         )}
         {section('Current rule', props.current)}
         {section('Change', props.changes, classes.changeSection)}
+        {question && (
+          <Typography
+            variant="body1"
+            className={`${classes.summary} ${classes.askBelow}`}
+          >
+            <span className={classes.question}>{question}</span>
+          </Typography>
+        )}
         <Box className={classes.footer}>
           {children(props.footer, buildChild)}
         </Box>

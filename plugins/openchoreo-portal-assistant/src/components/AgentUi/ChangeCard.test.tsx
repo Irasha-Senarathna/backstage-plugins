@@ -62,6 +62,25 @@ describe('ChangeCard', () => {
     expect(card.textContent).not.toMatch(/passes|fails/);
   });
 
+  it('asks its question below the rule, right above the options', async () => {
+    render(<AgentUi messages={[changeCards.two]} onAction={jest.fn()} />);
+
+    const card = await screen.findByRole('group', { name: 'Proposed change' });
+    const question = within(card).getByText('Should exactly 3 approvals pass?');
+    const rule = within(card).getByText('choose below');
+    const option = within(card).getByRole('button', {
+      name: 'Option 1: 3 or more',
+    });
+    expect(
+      rule.compareDocumentPosition(question) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      question.compareDocumentPosition(option) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+  });
+
   it.each([
     ['Option 1: 3 or more', '1'],
     ['Option 2: More than 3', '2'],

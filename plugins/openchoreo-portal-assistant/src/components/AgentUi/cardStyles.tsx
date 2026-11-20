@@ -50,6 +50,12 @@ export const useCardStyles = makeStyles(theme => ({
     borderBottom: `1px solid ${theme.palette.divider}`,
   },
   question: { color: theme.palette.primary.main, fontWeight: 600 },
+  // The question under the explanation and the rule, right above the options.
+  askBelow: {
+    padding: theme.spacing(1.5, 1.75, 0),
+    borderTop: `1px solid ${theme.palette.divider}`,
+    borderBottom: 'none',
+  },
   section: {
     display: 'grid',
     gap: theme.spacing(1),
@@ -127,6 +133,7 @@ export const useCardStyles = makeStyles(theme => ({
     gap: theme.spacing(1),
     padding: theme.spacing(1.25, 1.75),
     borderTop: `1px solid ${theme.palette.divider}`,
+    '$askBelow + &': { borderTop: 'none' },
   },
   option: {
     display: 'inline-flex',
