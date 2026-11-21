@@ -23,6 +23,21 @@ export const AgentUiSaved = createContext<
   ((result: ConfirmResult, saved: SavedCheck) => void) | undefined
 >(undefined);
 
+/** A saved check a card found, as the chat carries on with it. */
+export type OpenedCheck = Pick<
+  SavedCheck,
+  'checkId' | 'name' | 'description' | 'rule' | 'factIds' | 'status'
+>;
+
+/**
+ * Moves the chat to a saved check, as after a save: called when the user
+ * chooses to edit the check a card found like their draft. `message` is
+ * then sent about it, e.g. the change they asked for.
+ */
+export const AgentUiOpenCheck = createContext<
+  ((check: OpenedCheck, message?: string) => void) | undefined
+>(undefined);
+
 /**
  * Renders a reply's Markdown. The drawer passes its own renderer, so the
  * cards show text exactly like the rest of the chat; without one the text

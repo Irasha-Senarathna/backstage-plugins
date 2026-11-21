@@ -10,6 +10,7 @@ import { AssistantChatDrawer } from './AssistantChatDrawer';
 import type { StreamEvent } from '../../api/PortalAssistantApi';
 import {
   changeCards,
+  existingCheckCards,
   messageCards,
   saveCards,
 } from '../AgentUi/changeCards.fixture';
@@ -1958,5 +1959,113 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     sendMessage('Why did my build fail?');
     await waitFor(() => expect(holder.streamChat).toHaveBeenCalled());
     expect(holder.lastRequest?.scope).not.toHaveProperty('experience');
+  });
+});
+
+describe('AssistantChatDrawer a saved check like the draft', () => {
+  const DRAFT = 'Name: Protected branch with 2 reviews';
+
+  // A new check's draft, answered with the card of a saved check like it.
+  async function foundTurn(card: unknown) {
+    render(
+      <AssistantChatDrawer
+        {...baseProps}
+        scopeOverrides={{ caseType: 'check_authoring' }}
+      />,
+    );
+    await pickLevel();
+    sendMessage('Protected branch with 2 reviews');
+    await fireStreamEvent({ type: 'a2ui', messages: [card] } as StreamEvent);
+    await fireStreamEvent({ type: 'done', message: DRAFT } as StreamEvent);
+    await finishStream();
+  }
+
+  it('shows the card instead of the draft, with no save card', async () => {
+    await foundTurn(existingCheckCards.same);
+
+    expect(
+      screen.getByRole('group', { name: 'This check already exists' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(DRAFT)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save as draft' })).toBeNull();
+  });
+
+  it('moves the chat to the same check and shows its intro, sending nothing', async () => {
+    await foundTurn(existingCheckCards.same);
+    const calls = holder.streamChat.mock.calls.length;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit this check' }));
+
+    const intro = await screen.findByRole('group', { name: 'Edit this check' });
+    expect(within(intro).getByText('Branch protection')).toBeInTheDocument();
+    expect(within(intro).getByText('2 or more')).toBeInTheDocument();
+    expect(holder.streamChat).toHaveBeenCalledTimes(calls);
+    // The found card can't be answered any more.
+    expect(
+      screen.getByRole('button', { name: 'Create a separate check' }),
+    ).toBeDisabled();
+
+    fireEvent.click(within(intro).getByText('Explain this rule'));
+
+    await waitFor(() =>
+      expect(holder.streamChat).toHaveBeenCalledTimes(calls + 1),
+    );
+    // The intro is the drawer's own: never sent to the agent.
+    expect(holder.lastRequest?.messages.slice(-2)).toEqual([
+      { role: 'assistant', content: DRAFT },
+      { role: 'user', content: 'Explain this rule' },
+    ]);
+    expect(holder.lastRequest?.scope).toMatchObject({
+      caseType: 'check_authoring',
+      checkId: 'c1',
+      checkName: 'Branch protection',
+      checkDescription: "Fails if the default branch isn't protected.",
+      selectedFactIds: ['githubRepositoryFactRetriever'],
+    });
+  });
+
+  it("moves the chat to a similar check and asks for the user's rule", async () => {
+    await foundTurn(existingCheckCards.similar);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Change it to my rule' }),
+    );
+
+    await waitFor(() =>
+      expect(holder.lastRequest?.messages.at(-1)).toEqual({
+        role: 'user',
+        content:
+          'Change this check to my new rule (Default branch protected: Yes, Approving reviews required: 2 or more)',
+      }),
+    );
+    expect(holder.lastRequest?.scope).toMatchObject({
+      checkId: 'c1',
+      currentRule: expect.stringContaining('"value":1'),
+    });
+    await fireStreamEvent({
+      type: 'done',
+      message: 'Proposed …',
+    } as StreamEvent);
+    await finishStream();
+
+    // Later turns are about that check too.
+    sendMessage('yes');
+    expect(holder.lastRequest?.scope).toMatchObject({ checkId: 'c1' });
+  });
+
+  it("asks for a separate check in the new check's scope", async () => {
+    await foundTurn(existingCheckCards.same);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Create a separate check' }),
+    );
+
+    await waitFor(() =>
+      expect(holder.lastRequest?.messages.at(-1)).toEqual({
+        role: 'user',
+        content: 'Create a separate check instead of editing Branch protection',
+      }),
+    );
+    expect(holder.lastRequest?.scope).not.toHaveProperty('checkId');
   });
 });

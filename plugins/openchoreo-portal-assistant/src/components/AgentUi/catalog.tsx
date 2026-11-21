@@ -9,6 +9,7 @@ import {
 import { ButtonApi, Catalog, RowApi, TextApi } from '@a2ui/web_core/v1_0';
 import { AskCard, AskField, AskOption, ValueEditor } from './AskCard';
 import { ChangeCard, ChangeRow, OptionTile, RuleLine } from './ChangeCard';
+import { ExistingCheckCard } from './ExistingCheckCard';
 import { MessageCard } from './MessageCard';
 import { NoticeCard, PickChip, PickRow } from './NoticeCard';
 import { ReplyCard, ReplyLine, ReplySection } from './ReplyCard';
@@ -22,7 +23,8 @@ import { AgentUiDisabled } from './context';
  * A2UI's basic Row / Text / Button APIs plus the agent's cards — the
  * ChangeCard of a check edit question, the AskCard of an edit reply that
  * asks instead of proposing, the SaveCard of a check change, the
- * NoticeCard of a reply that drafts no rule, the TestCard of a dry-run, the
+ * NoticeCard of a reply that drafts no rule, the ExistingCheckCard of a new
+ * check like a saved one, the TestCard of a dry-run, the
  * ReplyCard the model fills for its other replies and the MessageCard when
  * it doesn't — drawn with
  * the portal's Material UI components so they look like the rest of the
@@ -95,6 +97,7 @@ export const agentUiCatalog: Catalog<ReactComponentImplementation> =
     ReplyCard,
     ReplySection,
     ReplyLine,
+    ExistingCheckCard,
     TestCard,
     MessageCard,
   ]);

@@ -8,9 +8,11 @@ import { AgentUiDisabled, agentUiCatalog } from './catalog';
 import {
   AgentUiComposerContext,
   AgentUiMarkdown,
+  AgentUiOpenCheck,
   AgentUiSaved,
   AgentUiSuperseded,
   type AgentUiComposer,
+  type OpenedCheck,
 } from './context';
 
 /**
@@ -26,6 +28,7 @@ export const AgentUi = ({
   superseded = false,
   onAction,
   onSaved,
+  onOpenCheck,
   renderMarkdown,
   composer,
 }: {
@@ -37,6 +40,8 @@ export const AgentUi = ({
   onAction: (userMessage: string) => void;
   /** Called after a save card saved a check, with the check as saved. */
   onSaved?: (result: ConfirmResult, saved: SavedCheck) => void;
+  /** Moves the chat to a saved check a card found like the user's draft. */
+  onOpenCheck?: (check: OpenedCheck, message?: string) => void;
   /** Renders a reply's Markdown in a message card, like the chat does. */
   renderMarkdown?: (text: string) => ReactNode;
   /** The drawer's message box, for cards to type into (check authoring). */
@@ -68,15 +73,17 @@ export const AgentUi = ({
     <AgentUiComposerContext.Provider value={composer}>
       <AgentUiMarkdown.Provider value={renderMarkdown}>
         <AgentUiSaved.Provider value={onSaved}>
-          <AgentUiSuperseded.Provider value={superseded}>
-            <AgentUiDisabled.Provider value={disabled}>
-              <Box mt={1} data-testid="agent-ui">
-                {surfaces.map(surface => (
-                  <A2uiSurface key={surface.id} surface={surface as any} />
-                ))}
-              </Box>
-            </AgentUiDisabled.Provider>
-          </AgentUiSuperseded.Provider>
+          <AgentUiOpenCheck.Provider value={onOpenCheck}>
+            <AgentUiSuperseded.Provider value={superseded}>
+              <AgentUiDisabled.Provider value={disabled}>
+                <Box mt={1} data-testid="agent-ui">
+                  {surfaces.map(surface => (
+                    <A2uiSurface key={surface.id} surface={surface as any} />
+                  ))}
+                </Box>
+              </AgentUiDisabled.Provider>
+            </AgentUiSuperseded.Provider>
+          </AgentUiOpenCheck.Provider>
         </AgentUiSaved.Provider>
       </AgentUiMarkdown.Provider>
     </AgentUiComposerContext.Provider>
@@ -97,7 +104,9 @@ const hasComponent = (messages: unknown[] | undefined, name: string) =>
  * drafts no rule), a test card (a dry-run's result), a reply card (one the
  * model filled for its other
  * replies), a message card (the reply's text in a card when it didn't) or
- * a save card (the drafted check, with the reply's own words). The drawer shows the card instead of the text; the full reply
+ * a save card (the drafted check, with the reply's own words) or an
+ * existing check card (a saved check like the drafted one, in place of its
+ * save card). The drawer shows the card instead of the text; the full reply
  * stays in the chat history for the agent.
  */
 export const hasReplyCard = (messages: unknown[] | undefined) =>
@@ -109,6 +118,7 @@ export const hasReplyCard = (messages: unknown[] | undefined) =>
     'ReplyCard',
     'MessageCard',
     'SaveCard',
+    'ExistingCheckCard',
   ].some(name => hasComponent(messages, name));
 
 /**

@@ -36,7 +36,7 @@ import {
 } from '../../api/PortalAssistantApi';
 import type { PinnedContext } from '../AssistantContext/AssistantDrawerContext';
 import { AgentUi, hasReplyCard, hasSaveCard } from '../AgentUi/AgentUi';
-import type { AgentUiComposer } from '../AgentUi/context';
+import type { AgentUiComposer, OpenedCheck } from '../AgentUi/context';
 import { ComponentPicker } from '../ComponentPicker/ComponentPicker';
 import {
   ConfirmCard,
@@ -72,6 +72,17 @@ import { SavedNextStep } from './SavedNextStep';
 const ENTITY_TAG_RE = /<(?:comp|proj|env|ns):([^>]+)>/g;
 function stripEntityTags(text: string): string {
   return text.replace(ENTITY_TAG_RE, '`$1`');
+}
+
+/** The scope fields of a chat about a saved check (see ChatScope.checkId). */
+function checkScope(check: OpenedCheck): Partial<ChatScope> {
+  return {
+    checkId: check.checkId,
+    checkName: check.name,
+    ...(check.description ? { checkDescription: check.description } : {}),
+    currentRule: check.rule,
+    ...(check.factIds?.length ? { selectedFactIds: check.factIds } : {}),
+  };
 }
 
 // A check authoring reply's hand-off from the live progress card: the card
@@ -386,20 +397,7 @@ export const AssistantChatDrawer = ({
   const [savedCheck, setSavedCheck] = useState<SavedCheck>();
   const scope = useMemo<ChatScope>(
     () =>
-      savedCheck
-        ? {
-            ...baseScope,
-            checkId: savedCheck.checkId,
-            checkName: savedCheck.name,
-            ...(savedCheck.description
-              ? { checkDescription: savedCheck.description }
-              : {}),
-            currentRule: savedCheck.rule,
-            ...(savedCheck.factIds?.length
-              ? { selectedFactIds: savedCheck.factIds }
-              : {}),
-          }
-        : baseScope,
+      savedCheck ? { ...baseScope, ...checkScope(savedCheck) } : baseScope,
     [baseScope, savedCheck],
   );
 
@@ -503,7 +501,9 @@ export const AssistantChatDrawer = ({
   // it fades in where the card was.
   //
   // A ``next`` item is the drawer's own follow-up after a save card saved
-  // a check (SavedNextStep): it is shown, never sent to the agent.
+  // a check (SavedNextStep): it is shown, never sent to the agent. So is an
+  // ``intro`` item: the "Edit this check" intro of a saved check the user
+  // chose to edit instead of creating the same check again.
   type ChatItem =
     | {
         kind: 'message';
@@ -514,7 +514,8 @@ export const AssistantChatDrawer = ({
         ui?: unknown[];
         handedOff?: boolean;
       }
-    | { kind: 'next'; saved: SavedCheck };
+    | { kind: 'next'; saved: SavedCheck }
+    | { kind: 'intro'; ui: unknown[] };
 
   /** Whether an item carries a save card (as A2UI or the plain card). */
   const hasSave = (item: ChatItem) =>
@@ -912,6 +913,28 @@ export const AssistantChatDrawer = ({
       setTimeline(prev => [...prev, { kind: 'next', saved }]);
     },
     [onChecksChanged],
+  );
+
+  // The user chose to edit a saved check a card found like their draft: the
+  // rest of the chat is about that check, as after a save. A change to make
+  // is sent at once, in that check's scope; without one, the check's "Edit
+  // this check" intro shows, as from "Edit with AI".
+  const handleOpenCheck = useCallback(
+    (check: OpenedCheck, message?: string) => {
+      if (isSending) return;
+      setSavedCheck({
+        ...check,
+        kind: 'update',
+        wasPublished: check.status === 'published',
+      });
+      if (message) {
+        void sendMessage(message, { scope: checkScope(check) });
+      } else {
+        const ui = editCheckIntro({ ...baseScope, ...checkScope(check) });
+        setTimeline(prev => [...prev, { kind: 'intro', ui }]);
+      }
+    },
+    [isSending, baseScope, sendMessage],
   );
 
   // After a beginner tested the welcome's example: the facts list, as a user
@@ -1332,6 +1355,23 @@ export const AssistantChatDrawer = ({
                     </Box>
                   );
                 }
+                if (item.kind === 'intro') {
+                  return (
+                    <Box
+                      key={`i-${i}`}
+                      className={`${classes.message} ${classes.assistant}`}
+                    >
+                      <AgentUi
+                        messages={item.ui}
+                        // Like the agent's cards: answerable until the chat
+                        // moves on.
+                        disabled={isSending || i !== timeline.length - 1}
+                        onAction={text => sendMessage(text)}
+                        composer={composer}
+                      />
+                    </Box>
+                  );
+                }
                 const normalised = stripEntityTags(item.content);
                 if (item.role === 'user') {
                   return (
@@ -1569,6 +1609,7 @@ export const AssistantChatDrawer = ({
                         superseded={superseded}
                         onAction={text => sendMessage(text)}
                         onSaved={handleSaved}
+                        onOpenCheck={handleOpenCheck}
                         composer={composer}
                         renderMarkdown={text => (
                           <ReactMarkdown remarkPlugins={[remarkGfm]}>
