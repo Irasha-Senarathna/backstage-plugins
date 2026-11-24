@@ -375,6 +375,24 @@ describe('registerCheckActions', () => {
     });
   });
 
+  it('get_entity_facts reads no facts of an entity the caller cannot see', async () => {
+    const { invoke, store, catalog } = setup();
+    catalog.getEntityByRef.mockResolvedValue(undefined as any);
+
+    await expect(
+      invoke('get_entity_facts', {
+        entityRef: 'component:default/hidden-api',
+        factIds: ['githubRepoMetadataFactRetriever'],
+      }),
+    ).rejects.toThrow('No entity component:default/hidden-api in the catalog.');
+
+    expect(catalog.getEntityByRef).toHaveBeenCalledWith(
+      'component:default/hidden-api',
+      { credentials: agent },
+    );
+    expect(store.getLatestFactsByIds).not.toHaveBeenCalled();
+  });
+
   describe('dry_run_check', () => {
     const input = {
       entityRef: 'component:default/order-api',

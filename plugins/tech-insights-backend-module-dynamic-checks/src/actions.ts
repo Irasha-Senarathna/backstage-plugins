@@ -500,9 +500,14 @@ export function registerCheckActions(options: CheckActionsOptions) {
       await requireAccess(credentials, dynamicCheckReadPermission, {
         allowService: true,
       });
+      // The /facts routes check catalog access (entityAccess.ts); so does this.
+      const entityRef = toEntityRef(input.entityRef);
+      if (!(await catalog.getEntityByRef(entityRef, { credentials }))) {
+        throw new InputError(`No entity ${entityRef} in the catalog.`);
+      }
       const latest = await requireEvaluation().store.getLatestFactsByIds(
         input.factIds,
-        toEntityRef(input.entityRef),
+        entityRef,
       );
       const facts = Object.fromEntries(
         Object.entries(latest).map(([retrieverId, fact]) => [
