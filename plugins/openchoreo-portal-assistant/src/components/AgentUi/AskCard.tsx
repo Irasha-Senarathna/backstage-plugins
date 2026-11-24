@@ -426,7 +426,10 @@ export const AskCard = createComponentImplementation(
             <Box
               className={`${cardClasses.section} ${cardClasses.changeSection}`}
             >
-              <span className={cardClasses.sectionLabel}>Pick one</span>
+              {/* One option needs no "Pick one" above it. */}
+              {(props.options?.length ?? 0) > 1 && (
+                <span className={cardClasses.sectionLabel}>Pick one</span>
+              )}
               {children(props.options, buildChild)}
               <AgentUiInOptions.Provider value>
                 {children(props.answer, buildChild)}

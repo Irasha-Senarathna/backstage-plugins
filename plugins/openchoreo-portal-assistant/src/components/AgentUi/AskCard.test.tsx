@@ -352,4 +352,48 @@ describe('AskCard with the drawer’s message box', () => {
 
     expect(composer.focus).toHaveBeenCalledWith(expect.stringMatching(/^Or /));
   });
+
+  // "Which change do you mean?" with only its first option.
+  const oneOption = {
+    ...askCards.whichOption,
+    createSurface: {
+      ...askCards.whichOption.createSurface,
+      components: askCards.whichOption.createSurface.components
+        .filter(
+          (c: any) => !['option_2', 'option_3', 'option_4'].includes(c.id),
+        )
+        .map((c: any) =>
+          c.id === 'root' ? { ...c, options: ['option_1'] } : c,
+        ),
+    },
+  };
+
+  const openOptions = (message: unknown) => {
+    render(
+      <AgentUi
+        messages={[message]}
+        onAction={jest.fn()}
+        composer={{ write: jest.fn(), focus: jest.fn() }}
+      />,
+    );
+    return screen.findByRole('group', { name: 'Which change do you mean?' });
+  };
+
+  it('shows "Pick one" above two or more options', async () => {
+    const card = await openOptions(askCards.whichOption);
+
+    expect(within(card).getByText('Pick one')).toBeInTheDocument();
+  });
+
+  it('shows no "Pick one" above one option', async () => {
+    const card = await openOptions(oneOption);
+
+    expect(within(card).queryByText('Pick one')).toBeNull();
+    expect(
+      within(card).getByRole('button', { name: /^Option 1:/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByRole('button', { name: 'Tell me something else' }),
+    ).toBeInTheDocument();
+  });
 });

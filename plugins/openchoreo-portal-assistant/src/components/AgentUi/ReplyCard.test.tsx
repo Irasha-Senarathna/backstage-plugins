@@ -55,7 +55,11 @@ describe('ReplyCard', () => {
       'A check has three parts. Do you need more help, or shall I draft it? Tell me below.',
       'Do you need more help, or shall I draft it? Tell me below.',
     ],
-    ['only a question', 'Which kind should it run on?', 'Which kind should it run on?'],
+    [
+      'only a question',
+      'Which kind should it run on?',
+      'Which kind should it run on?',
+    ],
   ])('highlights a question with %s', async (_name, summary, question) => {
     const card = replyCards.question as any;
     const message = {
@@ -250,14 +254,29 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     },
   };
 
-  const open = async () => {
+  // The same card with only its first suggestion.
+  const oneSuggestion = {
+    ...suggestions,
+    createSurface: {
+      ...suggestions.createSurface,
+      components: suggestions.createSurface.components
+        .filter((c: any) => c.id !== 'choice_1')
+        .map((c: any) =>
+          c.id === 'root' ? { ...c, choices: ['choice_0'] } : c,
+        ),
+    },
+  };
+
+  // withComposer false: no message box, as in chats other than check
+  // authoring.
+  const open = async (message: unknown = suggestions, withComposer = true) => {
     const composer = { write: jest.fn(), focus: jest.fn() };
     const onAction = jest.fn();
     render(
       <AgentUi
-        messages={[suggestions]}
+        messages={[message]}
         onAction={onAction}
-        composer={composer}
+        composer={withComposer ? composer : undefined}
       />,
     );
     const card = await screen.findByRole('group', {
@@ -281,5 +300,29 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     expect(
       within(card).getByRole('button', { name: 'Tell me something else' }),
     ).toBeInTheDocument();
+  });
+
+  it('shows "Pick one" above two or more suggestions', async () => {
+    const { card } = await open();
+
+    expect(within(card).getByText('Pick one')).toBeInTheDocument();
+  });
+
+  it('shows no "Pick one" above one suggestion', async () => {
+    const { card } = await open(oneSuggestion);
+
+    expect(within(card).queryByText('Pick one')).toBeNull();
+    expect(
+      within(card).getByRole('button', { name: 'Require 2 approvals' }),
+    ).toBeInTheDocument();
+    expect(
+      within(card).getByRole('button', { name: 'Tell me something else' }),
+    ).toBeInTheDocument();
+  });
+
+  it('keeps "Pick one" above one choice in other chats', async () => {
+    const { card } = await open(oneSuggestion, false);
+
+    expect(within(card).getByText('Pick one')).toBeInTheDocument();
   });
 });

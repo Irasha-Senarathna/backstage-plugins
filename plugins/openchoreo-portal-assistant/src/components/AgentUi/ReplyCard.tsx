@@ -27,7 +27,8 @@ export const ReplyCardApi = {
     subtitle: CommonSchemas.DynamicString.optional(),
     summary: CommonSchemas.DynamicString,
     sections: CommonSchemas.ChildList,
-    // Above the choices; "Pick one" when not set.
+    // Above the choices; "Pick one" when not set, none over a check
+    // authoring chat's only choice.
     choicesLabel: CommonSchemas.DynamicString.optional(),
     choices: CommonSchemas.ChildList,
     answer: CommonSchemas.ChildList,
@@ -88,6 +89,11 @@ export const ReplyCard = createComponentImplementation(
     // row under the choices.
     const composer = useContext(AgentUiComposerContext);
     const answerInChoices = hasChoices && !!composer;
+    // In a check authoring chat one choice needs no "Pick one" above it;
+    // "Tell me something else" isn't counted, it only points to the box.
+    const choicesLabel =
+      props.choicesLabel ??
+      (composer && props.choices?.length === 1 ? undefined : 'Pick one');
     return (
       <Box
         className={cardClasses.card}
@@ -133,9 +139,9 @@ export const ReplyCard = createComponentImplementation(
           <Box
             className={`${cardClasses.section} ${cardClasses.changeSection}`}
           >
-            <span className={cardClasses.sectionLabel}>
-              {props.choicesLabel ?? 'Pick one'}
-            </span>
+            {choicesLabel && (
+              <span className={cardClasses.sectionLabel}>{choicesLabel}</span>
+            )}
             {choices}
             {answerInChoices && (
               <AgentUiInOptions.Provider value>
