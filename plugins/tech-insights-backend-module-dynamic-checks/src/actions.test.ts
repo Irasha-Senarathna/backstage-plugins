@@ -675,9 +675,7 @@ describe('registerCheckActions', () => {
 
       expect(output).toEqual({
         valid: false,
-        problems: [
-          expect.stringContaining('any of the same entity kinds'),
-        ],
+        problems: [expect.stringContaining('any of the same entity kinds')],
         kinds: [],
       });
     });

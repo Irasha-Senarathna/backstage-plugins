@@ -72,8 +72,7 @@ describe('ChangeCard', () => {
       name: 'Option 1: 3 or more',
     });
     expect(
-      rule.compareDocumentPosition(question) &
-        Node.DOCUMENT_POSITION_FOLLOWING,
+      rule.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
       question.compareDocumentPosition(option) &

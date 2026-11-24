@@ -88,10 +88,7 @@ export function CreateCheckButton(props: CreateCheckButtonProps) {
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
         PaperProps={{ style: { width: anchor?.offsetWidth } }}
       >
-        <MenuItem
-          className={classes.option}
-          onClick={choose(onCreateManually)}
-        >
+        <MenuItem className={classes.option} onClick={choose(onCreateManually)}>
           <ListItemIcon className={classes.optionIcon}>
             <EditOutlinedIcon fontSize="small" />
           </ListItemIcon>
@@ -100,10 +97,7 @@ export function CreateCheckButton(props: CreateCheckButtonProps) {
             primaryTypographyProps={{ variant: 'body2' }}
           />
         </MenuItem>
-        <MenuItem
-          className={classes.option}
-          onClick={choose(onGenerateWithAi)}
-        >
+        <MenuItem className={classes.option} onClick={choose(onGenerateWithAi)}>
           <ListItemIcon className={classes.optionIcon}>
             <AiSparkleIcon fontSize="small" />
           </ListItemIcon>
