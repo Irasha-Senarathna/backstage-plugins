@@ -875,7 +875,9 @@ describe('AssistantChatDrawer after a save', () => {
     expect(screen.queryByText(/try it on a component/i)).toBeNull();
     // Saving offers nothing more: what to do next is for the example only.
     expect(
-      screen.queryByRole('button', { name: 'Show me the different areas' }),
+      screen.queryByRole('button', {
+        name: 'Show me the different areas I can write checks for',
+      }),
     ).toBeNull();
     // The level picker stays at the top, as the chat opened with it.
     expect(
@@ -968,20 +970,24 @@ describe('AssistantChatDrawer after a save', () => {
     ).toHaveFocus();
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Show me the different areas' }),
+      screen.getByRole('button', {
+        name: 'Show me the different areas I can write checks for',
+      }),
     );
 
     // The familiar user's welcome, for a new check.
     expect(holder.lastRequest?.messages.at(-1)).toEqual({
       role: 'user',
-      content: 'Show me the different areas',
+      content: 'Show me the different areas I can write checks for',
     });
     expect(holder.lastRequest?.scope).toMatchObject({
       experience: 'experienced',
       welcome: true,
     });
     expect(
-      screen.getByRole('button', { name: 'Show me the different areas' }),
+      screen.getByRole('button', {
+        name: 'Show me the different areas I can write checks for',
+      }),
     ).toHaveAttribute('aria-pressed', 'true');
     // The intro card stays at the top, read-only.
     expect(

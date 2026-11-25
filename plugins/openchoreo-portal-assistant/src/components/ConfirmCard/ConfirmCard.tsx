@@ -91,7 +91,7 @@ export const ConfirmCardSkipTest = createContext<(() => void) | undefined>(
  * sends (2026-11-25: areas, not facts).
  */
 export const SHOW_FACTS = {
-  label: 'Show me the different areas',
+  label: 'Show me the different areas I can write checks for',
   description:
     'See the main areas you can write checks for, and the facts in each',
 };
