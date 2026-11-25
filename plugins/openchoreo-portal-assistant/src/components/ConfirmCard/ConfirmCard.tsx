@@ -24,6 +24,7 @@ import {
 import { useButtonStyles, useCardStyles } from '../AgentUi/cardStyles';
 import { OptionRow } from '../AgentUi/OptionRow';
 import { SomethingElseButton } from '../AgentUi/AskCard';
+import { ResultChip } from '../AgentUi/TestCard';
 
 /** The check as it is after a save, for the chat to carry on with it. */
 export type SavedCheck = {
@@ -85,10 +86,14 @@ export const ConfirmCardSkipTest = createContext<(() => void) | undefined>(
   undefined,
 );
 
-/** The option that opens the facts list, and the words it sends. */
+/**
+ * The option that opens the list of areas you can check, and the words it
+ * sends (2026-11-25: areas, not facts).
+ */
 export const SHOW_FACTS = {
-  label: 'Show me the available facts',
-  description: 'See what else you can check, with examples',
+  label: 'Show me the different areas',
+  description:
+    'See the main areas you can write checks for, and the facts in each',
 };
 
 /**
@@ -104,6 +109,13 @@ export const ConfirmCardNextStep = createContext<
 // (../AgentUi/cardStyles), so it looks like the edit question's change card.
 const useStyles = makeStyles(theme => ({
   head: { gridTemplateColumns: 'auto minmax(0, 1fr) auto' },
+  // The test's heading with its result, highlighted as in the test card.
+  resultHead: {
+    display: 'flex',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    gap: theme.spacing(1),
+  },
   // The reply's own words (e.g. a dry-run summary), as Markdown.
   note: {
     '& > :first-child': { marginTop: 0 },
@@ -288,9 +300,14 @@ export const ConfirmCard = ({
   note?: ReactNode;
   /**
    * The test the change was just tried in, shown above the note: "Tested on
-   * order-api: Passed" and a line per fact, ticked or crossed.
+   * order-api" with its result highlighted (Passed / Failed / Doesn't apply,
+   * as in the test card) and a line per fact, ticked or crossed.
    */
-  testResult?: { title: string; lines?: ReactNode };
+  testResult?: {
+    title: string;
+    status?: 'passed' | 'failed' | 'not-applicable';
+    lines?: ReactNode;
+  };
   /**
    * A newer card for the same chat came after this one: an unsaved card
    * can't be saved any more, so one draft is never saved twice.
@@ -399,9 +416,12 @@ export const ConfirmCard = ({
 
       {testResult && (
         <Box className={cardClasses.section}>
-          <Typography variant="body2" className={cardClasses.title}>
-            {testResult.title}
-          </Typography>
+          <Box className={classes.resultHead}>
+            <Typography variant="body2" className={cardClasses.title}>
+              {testResult.title}
+            </Typography>
+            {testResult.status && <ResultChip status={testResult.status} />}
+          </Box>
           {testResult.lines}
         </Box>
       )}
@@ -578,7 +598,9 @@ export const ConfirmCard = ({
                   nextStep.onShowFacts();
                 }}
               />
+              {/* The same words as the new check intro's (newCheckIntro). */}
               <SomethingElseButton
+                label="Describe your own check"
                 disabled={!open || factsAsked}
                 onClick={nextStep.onSomethingElse}
               />

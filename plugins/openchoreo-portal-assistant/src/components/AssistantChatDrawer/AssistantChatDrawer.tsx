@@ -50,7 +50,11 @@ import { LiveProgressCard } from '../LiveProgressCard/LiveProgressCard';
 import { useStyles } from './styles';
 import { splitForCollapse, splitForStreaming } from './splitForCollapse';
 import { editCheckIntro } from './editCheckIntro';
-import { EXPERIENCE_LEVELS, ExperiencePicker } from './ExperiencePicker';
+import {
+  EXPERIENCE_LEVELS,
+  newCheckIntro,
+  OWN_CHECK_HINT,
+} from './newCheckIntro';
 import { SavedNextStep } from './SavedNextStep';
 
 /**
@@ -353,10 +357,6 @@ export const AssistantChatDrawer = ({
   // How much a check authoring user knows about checks: picked in the first
   // message of each chat (not remembered for the next one).
   const [experience, setExperience] = useState<Experience>();
-  // The level ticked in the picker. The chat can move on to another level
-  // (a beginner who saved their check asks for the facts list) while the
-  // picker keeps the one picked.
-  const [pickedLevel, setPickedLevel] = useState<Experience>();
   const baseScope = useMemo(() => {
     const fromPath = deriveScopeFromPath(location.pathname);
     const fromPin: ChatScope = pin
@@ -403,6 +403,9 @@ export const AssistantChatDrawer = ({
         : undefined,
     [baseScope],
   );
+  // A new check's chat opens with its own intro card (newCheckIntro): the
+  // opening, the levels and the user's own check, the same every time.
+  const newIntro = useMemo(() => newCheckIntro(), []);
   // A new check's chat opens with the level picker, in fixed words, at once.
   // Picking a level sends its message, and the agent's reply is the welcome
   // for that level — an ordinary turn of the chat.
@@ -455,7 +458,6 @@ export const AssistantChatDrawer = ({
   useEffect(() => {
     if (open && !wasOpen.current && timelineEmpty) {
       setExperience(undefined);
-      setPickedLevel(undefined);
     }
     wasOpen.current = open;
   }, [open, timelineEmpty]);
@@ -576,7 +578,6 @@ export const AssistantChatDrawer = ({
     setProgress(null);
     setComposerHint(null);
     setExperience(undefined);
-    setPickedLevel(undefined);
     setError(null);
     // expandedPrompts is keyed by timeline index, so it must be wiped
     // whenever the timeline is — otherwise indices from the previous
@@ -875,12 +876,12 @@ export const AssistantChatDrawer = ({
     });
   }, [isSending, sendMessage]);
 
-  // The practice check's card, once tested: the facts list, or their own
-  // request in the message box.
+  // The practice check's card, once tested: the areas, or their own check
+  // in the message box, with the same hint as the new check intro's.
   const nextStep = useMemo(
     () => ({
       onShowFacts: showFacts,
-      onSomethingElse: () => composer?.focus('Tell me what you need'),
+      onSomethingElse: () => composer?.focus(OWN_CHECK_HINT),
     }),
     [showFacts, composer],
   );
@@ -929,7 +930,6 @@ export const AssistantChatDrawer = ({
       const level = EXPERIENCE_LEVELS.find(l => l.value === value);
       if (!level || isSending) return;
       setExperience(value);
-      setPickedLevel(value);
       void sendMessage(level.message, {
         scope: { experience: value, welcome: true },
       });
@@ -1085,18 +1085,22 @@ export const AssistantChatDrawer = ({
                 </Box>
               )}
 
-              {/* A new check's first message; it stays at the top of the
-                chat once a level is picked. */}
+              {/* A new check's first message, a card like the agent's; it
+                stays at the top of the chat, read-only once it moves on. */}
               {baseScope.caseType === 'check_authoring' && !editIntro && (
                 <Box className={`${classes.message} ${classes.assistant}`}>
-                  <ExperiencePicker
-                    onPick={pickExperience}
-                    selected={pickedLevel}
-                    // Read-only once the chat started without a level.
+                  <AgentUi
+                    messages={newIntro}
                     disabled={isSending || timeline.length > 0}
-                    onSomethingElse={() =>
-                      composer?.focus('Tell me what you need')
-                    }
+                    // A level sends its message with the level's scope.
+                    onAction={text => {
+                      const level = EXPERIENCE_LEVELS.find(
+                        l => l.message === text,
+                      );
+                      if (level) pickExperience(level.value);
+                      else void sendMessage(text);
+                    }}
+                    composer={composer}
                   />
                 </Box>
               )}

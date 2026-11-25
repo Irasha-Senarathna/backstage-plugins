@@ -101,6 +101,9 @@ export const AskFieldApi = {
   name: 'AskField',
   schema: z.object({
     placeholder: CommonSchemas.DynamicString.optional(),
+    // The pencil button's words with the drawer's message box; "Tell me
+    // something else" when not set.
+    button: CommonSchemas.DynamicString.optional(),
     value: CommonSchemas.DynamicString,
     action: CommonSchemas.Action,
   }),
@@ -373,7 +376,7 @@ export const AskCard = createComponentImplementation(
     }, [composer, changes]);
     const [statement, question] = splitQuestion(String(props.summary ?? ''));
     const section = (
-      label: string,
+      label: string | undefined,
       refs: ChildRef[] | undefined,
       tinted = false,
     ) =>
@@ -383,7 +386,7 @@ export const AskCard = createComponentImplementation(
             tinted ? cardClasses.changeSection : ''
           }`}
         >
-          <span className={cardClasses.sectionLabel}>{label}</span>
+          {label && <span className={cardClasses.sectionLabel}>{label}</span>}
           {children(refs, buildChild)}
         </Box>
       ) : null;
@@ -423,13 +426,11 @@ export const AskCard = createComponentImplementation(
             </Typography>
           )}
           {composer && (props.options?.length ?? 0) > 0 ? (
+            // The options sit right under the question, with no "Pick
+            // one" above them (2026-11-25).
             <Box
               className={`${cardClasses.section} ${cardClasses.changeSection}`}
             >
-              {/* One option needs no "Pick one" above it. */}
-              {(props.options?.length ?? 0) > 1 && (
-                <span className={cardClasses.sectionLabel}>Pick one</span>
-              )}
               {children(props.options, buildChild)}
               <AgentUiInOptions.Provider value>
                 {children(props.answer, buildChild)}
@@ -437,7 +438,7 @@ export const AskCard = createComponentImplementation(
             </Box>
           ) : (
             <>
-              {section('Pick one', props.options, true)}
+              {section(undefined, props.options, true)}
               {children(props.answer, buildChild)}
             </>
           )}
@@ -615,12 +616,14 @@ export const AskOption = createComponentImplementation(
 /**
  * "Tell me something else": points the user to the drawer's message box to type
  * their own request. Used under a card's suggestions and under the level
- * picker, as one more row on their left edge.
+ * picker (with its own ``label``), as one more row on their left edge.
  */
 export const SomethingElseButton = ({
+  label = 'Tell me something else',
   disabled,
   onClick,
 }: {
+  label?: string;
   disabled?: boolean;
   onClick: () => void;
 }) => {
@@ -633,7 +636,7 @@ export const SomethingElseButton = ({
     >
       <EditOutlinedIcon aria-hidden="true" />
       <Typography variant="body2" component="span">
-        Tell me something else
+        {label}
       </Typography>
     </ButtonBase>
   );
@@ -651,6 +654,7 @@ export const AskField = createComponentImplementation(
     if (composer) {
       const button = (
         <SomethingElseButton
+          label={props.button ? String(props.button) : undefined}
           disabled={disabled}
           onClick={() => composer.focus(String(props.placeholder ?? ''))}
         />

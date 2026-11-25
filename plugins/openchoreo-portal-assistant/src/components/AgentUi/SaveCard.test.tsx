@@ -67,16 +67,20 @@ describe('SaveCard', () => {
     );
   });
 
-  it('shows the test it was tried in, a tick or cross per fact', async () => {
+  const testedCard = (
+    resultStatus: 'passed' | 'failed' | 'not-applicable' | undefined,
+    resultTitle = 'Tested on order-api',
+  ) => {
     const [root, ...rest] = saveCards.edit.createSurface.components;
-    const tested = {
+    return {
       ...saveCards.edit,
       createSurface: {
         ...saveCards.edit.createSurface,
         components: [
           {
             ...root,
-            resultTitle: 'Tested on order-api: Failed',
+            resultTitle,
+            ...(resultStatus ? { resultStatus } : {}),
             result: ['result_0', 'result_1'],
           },
           ...rest,
@@ -98,12 +102,13 @@ describe('SaveCard', () => {
         ],
       },
     };
-    render(<AgentUi messages={[tested]} onAction={jest.fn()} />);
+  };
+
+  it('shows the test it was tried in, a tick or cross per fact', async () => {
+    render(<AgentUi messages={[testedCard('failed')]} onAction={jest.fn()} />);
 
     const card = await screen.findByRole('group', { name: /^Save check/ });
-    expect(
-      within(card).getByText('Tested on order-api: Failed'),
-    ).toBeInTheDocument();
+    expect(within(card).getByText('Tested on order-api')).toBeInTheDocument();
     expect(within(card).getByText('public')).toBeInTheDocument();
     expect(
       within(card).getByTitle("doesn't follow the rule"),
@@ -112,6 +117,40 @@ describe('SaveCard', () => {
       within(card).getByText('the rule wants private'),
     ).toBeInTheDocument();
     expect(within(card).getByTitle('follows the rule')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['passed', 'Passed'],
+    ['failed', 'Failed'],
+    ['not-applicable', "Doesn't apply"],
+  ] as const)(
+    'highlights a %s result like the test card',
+    async (status, words) => {
+      // 2026-11-25: the same pill as the test card, next to the heading.
+      render(<AgentUi messages={[testedCard(status)]} onAction={jest.fn()} />);
+
+      const card = await screen.findByRole('group', { name: /^Save check/ });
+      const heading = within(card).getByText('Tested on order-api');
+      const pill = within(card).getByText(words);
+      expect(pill.closest('.MuiChip-root')).not.toBeNull();
+      expect(heading.parentElement).toContainElement(pill);
+    },
+  );
+
+  it('keeps an older heading with no status as it is', async () => {
+    render(
+      <AgentUi
+        messages={[testedCard(undefined, 'Tested on order-api: Failed')]}
+        onAction={jest.fn()}
+      />,
+    );
+
+    const card = await screen.findByRole('group', { name: /^Save check/ });
+    expect(
+      within(card).getByText('Tested on order-api: Failed'),
+    ).toBeInTheDocument();
+    // No result pill (the card's own status pill stays).
+    expect(within(card).queryByText('Failed')).toBeNull();
   });
 
   it('has no note when the reply has no words of its own', async () => {

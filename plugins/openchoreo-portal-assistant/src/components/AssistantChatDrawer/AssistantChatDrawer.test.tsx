@@ -107,7 +107,7 @@ function sendMessage(text: string) {
  * Answers a check authoring chat's first card (how the user wants to work)
  * and finishes the turn its message starts, as if the welcome came.
  */
-async function pickLevel(label = "I'm familiar with checks") {
+async function pickLevel(label = 'New to checks') {
   fireEvent.click(screen.getByText(label));
   await fireStreamEvent({ type: 'done', message: 'Welcome!' } as StreamEvent);
   await finishStream();
@@ -875,11 +875,11 @@ describe('AssistantChatDrawer after a save', () => {
     expect(screen.queryByText(/try it on a component/i)).toBeNull();
     // Saving offers nothing more: what to do next is for the example only.
     expect(
-      screen.queryByRole('button', { name: 'Show me the available facts' }),
+      screen.queryByRole('button', { name: 'Show me the different areas' }),
     ).toBeNull();
     // The level picker stays at the top, as the chat opened with it.
     expect(
-      screen.getByRole('group', { name: 'How would you like to start?' }),
+      screen.getByRole('group', { name: 'Write a new check' }),
     ).toBeInTheDocument();
 
     // The user can still ask for one.
@@ -889,7 +889,7 @@ describe('AssistantChatDrawer after a save', () => {
     expect(holder.lastRequest?.messages).toEqual([
       {
         role: 'user',
-        content: "I'm familiar with checks. Show me the available facts.",
+        content: "I'm new to checks. Walk me through it, with examples.",
       },
       { role: 'assistant', content: 'Welcome!' },
       { role: 'user', content: 'Repos must not be archived' },
@@ -952,32 +952,43 @@ describe('AssistantChatDrawer after a save', () => {
     expect(
       screen.getByText(/what else you can check, or do you have your own rule/),
     ).toBeInTheDocument();
+    // The same button and hint as the new check intro's (2026-11-25); the
+    // intro's own one is read-only by now.
+    const own = screen
+      .getAllByRole('button', { name: 'Describe your own check' })
+      .find(button => !(button as HTMLButtonElement).disabled)!;
     expect(
-      screen.getAllByRole('button', { name: 'Tell me something else' }).length,
-    ).toBeGreaterThan(0);
+      screen.queryByRole('button', { name: 'Tell me something else' }),
+    ).toBeNull();
+    fireEvent.click(own);
+    expect(
+      screen.getByPlaceholderText(
+        'Describe the check you need, for example: repos must be private',
+      ),
+    ).toHaveFocus();
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Show me the available facts' }),
+      screen.getByRole('button', { name: 'Show me the different areas' }),
     );
 
     // The familiar user's welcome, for a new check.
     expect(holder.lastRequest?.messages.at(-1)).toEqual({
       role: 'user',
-      content: 'Show me the available facts',
+      content: 'Show me the different areas',
     });
     expect(holder.lastRequest?.scope).toMatchObject({
       experience: 'experienced',
       welcome: true,
     });
     expect(
-      screen.getByRole('button', { name: 'Show me the available facts' }),
+      screen.getByRole('button', { name: 'Show me the different areas' }),
     ).toHaveAttribute('aria-pressed', 'true');
-    // The picker keeps the level picked first.
+    // The intro card stays at the top, read-only.
     expect(
       within(
-        screen.getByRole('group', { name: 'How would you like to start?' }),
+        screen.getByRole('group', { name: 'Write a new check' }),
       ).getByRole('button', { name: /^New to checks/ }),
-    ).toHaveAttribute('aria-pressed', 'true');
+    ).toBeDisabled();
   });
 
   it('tests a draft from its save card before it is saved', async () => {
@@ -1420,7 +1431,7 @@ describe('AssistantChatDrawer live progress', () => {
   const progressCard = () =>
     screen.queryByRole('status', { name: 'Working on it' });
 
-  it('shows each step of a check authoring turn instead of the Thinking line', async () => {
+  it('shows the step a check authoring turn is on now, on one line', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -1428,19 +1439,28 @@ describe('AssistantChatDrawer live progress', () => {
       />,
     );
     sendMessage('repos must be private');
+    await fireStreamEvent({
+      type: 'tool_call',
+      tool: 'validate_check',
+      activeForm: 'Checking the rule',
+    });
+
+    // 2026-11-25: one line that changes in place the moment a step comes,
+    // with no list or ticks, and no "Thinking..." line under it.
+    const card = progressCard()!;
+    expect(within(card).getByText('Checking the rule')).toBeInTheDocument();
+    expect(within(card).queryByRole('listitem')).toBeNull();
+    expect(screen.queryByText('Thinking')).toBeNull();
+
     for (const [tool, activeForm] of [
-      ['validate_check', 'Checking the rule'],
-      ['validate_check', 'Checking the rule'],
+      ['think', 'Thinking'],
       ['write_reply', 'Writing the reply'],
     ]) {
       await fireStreamEvent({ type: 'tool_call', tool, activeForm });
     }
 
-    const [checked, writing] = within(progressCard()!).getAllByRole('listitem');
-    expect(within(checked).getByText('Checking the rule')).toBeInTheDocument();
-    expect(within(writing).getByText('Writing the reply')).toBeInTheDocument();
-    expect(within(progressCard()!).getAllByRole('listitem')).toHaveLength(2);
-    expect(screen.queryByText('Thinking')).toBeNull();
+    expect(within(card).getByText('Writing the reply')).toBeInTheDocument();
+    expect(within(card).queryByText('Checking the rule')).toBeNull();
   });
 
   it('shows a dry-run result as soon as it comes back', async () => {
@@ -1669,23 +1689,34 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       />,
     );
 
+    // 2026-11-25: a card like the agent's, with its title, the opening's
+    // words and the question in blue.
     const picker = screen.getByRole('group', {
-      name: 'How would you like to start?',
+      name: 'Write a new check',
     });
     expect(
       within(picker).getByText(
-        "Checks help every team follow your security standards. Tell me what you'd like to make sure of, and I'll write the check and test it with you. How would you like to start?",
+        "Checks help every team follow your security standards. Tell me what you'd like to make sure of, and I'll write the check and test it with you.",
+        { exact: false },
       ),
     ).toBeInTheDocument();
+    expect(
+      within(picker).getByText('How would you like to start?').tagName,
+    ).toBe('SPAN');
     // The options keep their own words: each sends exactly what it says.
     expect(
       within(picker).getByText('Walk me through it, with examples'),
     ).toBeInTheDocument();
+    // One level, and the user's own check instead (2026-11-25: no "I'm
+    // familiar with checks").
     expect(
-      within(picker).getByText('Show me the available facts'),
-    ).toBeInTheDocument();
-    // Two levels, and Tell me something else.
-    expect(within(picker).getAllByRole('button')).toHaveLength(3);
+      within(picker)
+        .getAllByRole('button')
+        .map(button => button.textContent),
+    ).toEqual([
+      'New to checksWalk me through it, with examples',
+      'Describe your own check',
+    ]);
     // No greeting card, no "getting ready" card, no general chips.
     expect(screen.queryByText('Hi there!')).toBeNull();
     expect(screen.queryByRole('status')).toBeNull();
@@ -1693,7 +1724,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(holder.streamChat).not.toHaveBeenCalled();
   });
 
-  it('keeps the picker, ticked, and sends the level’s message for its welcome', async () => {
+  it('keeps the intro card, read-only, and sends the level’s message for its welcome', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -1701,7 +1732,7 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       />,
     );
     const picker = screen.getByRole('group', {
-      name: 'How would you like to start?',
+      name: 'Write a new check',
     });
 
     fireEvent.click(within(picker).getByText('New to checks'));
@@ -1717,17 +1748,17 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       experience: 'beginner',
       welcome: true,
     });
-    // The picker stays, as it was, with the level ticked and read-only.
+    // The card stays, read-only, like the agent's cards once the chat moves
+    // on (no tick).
     const kept = screen.getByRole('group', {
-      name: 'How would you like to start?',
+      name: 'Write a new check',
     });
     const beginner = within(kept).getByRole('button', {
       name: /New to checks/,
     });
-    expect(beginner).toHaveAttribute('aria-pressed', 'true');
     expect(beginner).toBeDisabled();
     expect(
-      within(kept).getByRole('button', { name: /^I'm familiar with checks/ }),
+      within(kept).getByRole('button', { name: 'Describe your own check' }),
     ).toBeDisabled();
     // Only the level's message went to the agent.
     expect(holder.streamChat).toHaveBeenCalledTimes(1);
@@ -1788,27 +1819,32 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(
       within(intro).getByRole('button', { name: 'Explain this rule' }),
     ).toBeEnabled();
+    // 2026-11-25: no "How can I improve this?", and the pencil button
+    // asks for the change.
     expect(
-      within(intro).getByRole('button', { name: 'Tell me something else' }),
+      within(intro).queryByRole('button', { name: 'How can I improve this?' }),
+    ).toBeNull();
+    expect(
+      within(intro).getByRole('button', { name: 'Describe your change' }),
     ).toBeEnabled();
     expect(
-      screen.queryByRole('group', { name: 'How would you like to start?' }),
+      screen.queryByRole('group', { name: 'Write a new check' }),
     ).toBeNull();
 
     await act(async () => {
       fireEvent.click(
-        within(intro).getByRole('button', { name: 'How can I improve this?' }),
+        within(intro).getByRole('button', { name: 'Explain this rule' }),
       );
     });
 
     expect(holder.lastRequest?.messages).toEqual([
-      { role: 'user', content: 'How can I improve this?' },
+      { role: 'user', content: 'Explain this rule' },
     ]);
     expect(holder.lastRequest?.scope).toMatchObject({ checkId: 'abc-123' });
     expect(holder.lastRequest?.scope).not.toHaveProperty('welcome');
   });
 
-  it('offers Tell me something else under the levels, pointing to the message box', async () => {
+  it('offers Describe your own check under the level, pointing to the message box', async () => {
     render(
       <AssistantChatDrawer
         {...baseProps}
@@ -1816,14 +1852,16 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
       />,
     );
     const picker = screen.getByRole('group', {
-      name: 'How would you like to start?',
+      name: 'Write a new check',
     });
 
     fireEvent.click(
-      within(picker).getByRole('button', { name: 'Tell me something else' }),
+      within(picker).getByRole('button', { name: 'Describe your own check' }),
     );
 
-    const box = screen.getByPlaceholderText('Tell me what you need');
+    const box = screen.getByPlaceholderText(
+      'Describe the check you need, for example: repos must be private',
+    );
     expect(box).toHaveFocus();
     fireEvent.change(box, { target: { value: 'Repos must be private' } });
     await act(async () => {
@@ -1836,13 +1874,13 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     expect(holder.lastRequest?.scope).not.toHaveProperty('experience');
     // The picker stays, read-only: the chat moved on without a level.
     const kept = screen.getByRole('group', {
-      name: 'How would you like to start?',
+      name: 'Write a new check',
     });
     expect(
       within(kept).getByRole('button', { name: /^New to checks/ }),
     ).toBeDisabled();
     expect(
-      within(kept).getByRole('button', { name: 'Tell me something else' }),
+      within(kept).getByRole('button', { name: 'Describe your own check' }),
     ).toBeDisabled();
   });
 
@@ -1858,8 +1896,8 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Clear conversation' }));
     expect(
       within(
-        screen.getByRole('group', { name: 'How would you like to start?' }),
-      ).getByRole('button', { name: /^I'm familiar with checks/ }),
+        screen.getByRole('group', { name: 'Write a new check' }),
+      ).getByRole('button', { name: /^New to checks/ }),
     ).toBeEnabled();
 
     rerender(
@@ -1877,16 +1915,16 @@ describe('AssistantChatDrawer check authoring level and welcome', () => {
     );
     expect(
       within(
-        screen.getByRole('group', { name: 'How would you like to start?' }),
-      ).getByRole('button', { name: /^I'm familiar with checks/ }),
-    ).not.toHaveAttribute('aria-pressed', 'true');
+        screen.getByRole('group', { name: 'Write a new check' }),
+      ).getByRole('button', { name: /^New to checks/ }),
+    ).toBeEnabled();
   });
 
   it('leaves other chats alone', async () => {
     render(<AssistantChatDrawer {...baseProps} />);
 
     expect(
-      screen.queryByRole('group', { name: 'How would you like to start?' }),
+      screen.queryByRole('group', { name: 'Write a new check' }),
     ).toBeNull();
     expect(screen.getByText('List my components')).toBeInTheDocument();
     sendMessage('Why did my build fail?');

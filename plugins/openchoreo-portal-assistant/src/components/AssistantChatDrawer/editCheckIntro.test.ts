@@ -122,10 +122,14 @@ describe('editCheckIntro', () => {
       componentsOf(messages)
         .filter(c => c.component === 'PickRow')
         .map(c => c.label),
-    ).toEqual(['Explain this rule', 'How can I improve this?']);
-    expect(componentsOf(messages).some(c => c.component === 'AskField')).toBe(
-      true,
-    );
+    ).toEqual(['Explain this rule']);
+    expect(
+      componentsOf(messages).find(c => c.component === 'AskField'),
+    ).toMatchObject({
+      button: 'Describe your change',
+      placeholder:
+        'Describe the change you want, for example: require 3 approving reviews',
+    });
   });
 
   it('introduces an edited check without a rule section when the rule is nested', () => {

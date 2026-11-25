@@ -4,16 +4,17 @@ import { AGENT_UI_CATALOG_ID } from '../AgentUi/catalog';
 /**
  * The first message of an "Edit with AI" chat, drawn by the drawer rather
  * than written by the agent: the same ReplyCard the agent sends, with the
- * check's current rule in plain words, two questions to tick and a box to
- * type your own. The agent never sees this message — it gets the check from
- * the scope. A new check's chat opens with the level picker instead.
+ * check's current rule in plain words, a question to click and a button to
+ * describe your own change. The agent never sees this message — it gets the
+ * check from the scope. A new check's chat opens with the level picker
+ * instead.
  */
 
-/** The questions under the intro to an edited check. */
-export const EDIT_CHECK_QUESTIONS = [
-  'Explain this rule',
-  'How can I improve this?',
-];
+/**
+ * The questions under the intro to an edited check. No "How can I improve
+ * this?" (2026-11-25): asking for ideas in your own words still works.
+ */
+export const EDIT_CHECK_QUESTIONS = ['Explain this rule'];
 
 type Leaf = { fact: string; operator: string; value: unknown };
 
@@ -163,7 +164,9 @@ export function editCheckIntro(scope: ChatScope): unknown[] {
   const answer = {
     id: 'answer',
     component: 'AskField',
-    placeholder: 'Or ask a question, or describe your own change',
+    button: 'Describe your change',
+    placeholder:
+      'Describe the change you want, for example: require 3 approving reviews',
     value: text,
     action: { event: { name: 'type_answer', userMessage: text } },
   };

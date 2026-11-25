@@ -248,7 +248,7 @@ describe('AskCard for options in words', () => {
   it('shows one option each, without the "Reply with" line', async () => {
     const { card } = await open();
 
-    expect(within(card).getByText('Pick one')).toBeInTheDocument();
+    expect(within(card).queryByText('Pick one')).toBeNull();
     expect(
       within(card).getByRole('button', {
         name: 'Option 1: Change the required approving reviews from 3 to 2 (so 2 or more approvals pass)',
@@ -379,10 +379,14 @@ describe('AskCard with the drawer’s message box', () => {
     return screen.findByRole('group', { name: 'Which change do you mean?' });
   };
 
-  it('shows "Pick one" above two or more options', async () => {
+  it('shows no "Pick one" above two or more options', async () => {
+    // 2026-11-25: no label above the options, whatever their number.
     const card = await openOptions(askCards.whichOption);
 
-    expect(within(card).getByText('Pick one')).toBeInTheDocument();
+    expect(within(card).queryByText('Pick one')).toBeNull();
+    expect(
+      within(card).getByRole('button', { name: /^Option 4:/ }),
+    ).toBeInTheDocument();
   });
 
   it('shows no "Pick one" above one option', async () => {

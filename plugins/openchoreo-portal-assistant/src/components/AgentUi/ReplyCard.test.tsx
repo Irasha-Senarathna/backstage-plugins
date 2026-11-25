@@ -148,7 +148,7 @@ describe('ReplyCard', () => {
     const card = await screen.findByRole('group', {
       name: 'Which entity kind?',
     });
-    expect(within(card).getByText('Pick one')).toBeInTheDocument();
+    expect(within(card).queryByText('Pick one')).toBeNull();
     await click(within(card).getByRole('button', { name: 'APIs' }));
 
     await waitFor(() =>
@@ -302,10 +302,14 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     ).toBeInTheDocument();
   });
 
-  it('shows "Pick one" above two or more suggestions', async () => {
+  it('shows no "Pick one" above two or more suggestions', async () => {
+    // 2026-11-25: no label above the options, whatever their number.
     const { card } = await open();
 
-    expect(within(card).getByText('Pick one')).toBeInTheDocument();
+    expect(within(card).queryByText('Pick one')).toBeNull();
+    expect(
+      within(card).getByRole('button', { name: 'Require status checks' }),
+    ).toBeInTheDocument();
   });
 
   it('shows no "Pick one" above one suggestion', async () => {
@@ -320,9 +324,66 @@ describe('ReplyCard suggestions with the drawer’s message box', () => {
     ).toBeInTheDocument();
   });
 
-  it('keeps "Pick one" above one choice in other chats', async () => {
+  it('shows no "Pick one" without the message box either', async () => {
     const { card } = await open(oneSuggestion, false);
 
-    expect(within(card).getByText('Pick one')).toBeInTheDocument();
+    expect(within(card).queryByText('Pick one')).toBeNull();
+  });
+
+  it('lists areas by name only, with the question under them and nothing to click', async () => {
+    // 2026-11-25: a familiar user's areas are a plain answer.
+    const areas = {
+      version: '1.0',
+      createSurface: {
+        surfaceId: 'reply-areas',
+        catalogId: 'openchoreo.dev:portal-assistant/v1',
+        components: [
+          {
+            id: 'root',
+            component: 'ReplyCard',
+            title: 'Areas you can check',
+            summary:
+              'Here are some areas. Would you like to pick one of these areas?',
+            sections: ['section_0'],
+            choices: [],
+            answer: [],
+          },
+          {
+            id: 'section_0',
+            component: 'ReplySection',
+            label: 'Areas',
+            lines: ['line_0_0', 'line_0_1'],
+          },
+          ...['Code access', 'Code scanning'].map((value, i) => ({
+            id: `line_0_${i}`,
+            component: 'ReplyLine',
+            label: '',
+            value,
+          })),
+        ],
+      },
+    };
+    render(
+      <AgentUi
+        messages={[areas]}
+        onAction={jest.fn()}
+        composer={{ write: jest.fn(), focus: jest.fn() }}
+      />,
+    );
+    const card = await screen.findByRole('group', {
+      name: 'Areas you can check',
+    });
+
+    const last = within(card).getByText('Code scanning');
+    const question = within(card).getByText(
+      'Would you like to pick one of these areas?',
+    );
+    expect(within(card).getByText('Code access')).toBeInTheDocument();
+    // Just the name: no empty label above it.
+    expect(last.parentElement?.childElementCount).toBe(1);
+    expect(
+      last.compareDocumentPosition(question) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(within(card).queryByRole('button')).toBeNull();
   });
 });

@@ -31,8 +31,10 @@ export const SaveCardApi = {
       .passthrough(),
     plain: CommonSchemas.ChildList,
     note: z.string().optional(),
-    // The test it was just tried in: a heading and one line per fact.
+    // The test it was just tried in: a heading, its result (highlighted)
+    // and one line per fact.
     resultTitle: z.string().optional(),
+    resultStatus: z.enum(['passed', 'failed', 'not-applicable']).optional(),
     result: CommonSchemas.ChildList.optional(),
   }),
 };
@@ -42,6 +44,7 @@ type SaveCardProps = {
   plain?: ChildRef[];
   note?: string;
   resultTitle?: string;
+  resultStatus?: 'passed' | 'failed' | 'not-applicable';
   result?: ChildRef[];
 };
 
@@ -53,8 +56,8 @@ export const SaveCard = createBinderlessComponentImplementation(
     const onSaved = useContext(AgentUiSaved);
     const superseded = useContext(AgentUiSuperseded);
     const renderMarkdown = useContext(AgentUiMarkdown);
-    const { card, plain, note, resultTitle, result } = context.componentModel
-      .properties as unknown as SaveCardProps;
+    const { card, plain, note, resultTitle, resultStatus, result } = context
+      .componentModel.properties as unknown as SaveCardProps;
     return (
       <ConfirmCard
         card={{ ...card, type: 'confirmation_required' }}
@@ -68,6 +71,7 @@ export const SaveCard = createBinderlessComponentImplementation(
           resultTitle
             ? {
                 title: resultTitle,
+                status: resultStatus,
                 lines:
                   result && result.length > 0
                     ? children(result, buildChild)

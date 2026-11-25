@@ -48,6 +48,8 @@ export const PickRowApi = {
   name: 'PickRow',
   schema: z.object({
     label: CommonSchemas.DynamicString,
+    // A second, grey line under the label (the new check intro's level).
+    description: CommonSchemas.DynamicString.optional(),
     // What a click sends (also in the action).
     text: z.string().optional(),
     action: CommonSchemas.Action,
@@ -88,6 +90,8 @@ const useStyles = makeStyles(theme => ({
     '&.Mui-disabled': { opacity: 0.5 },
   },
   rowLabel: { fontWeight: 500 },
+  rowText: { display: 'grid', gap: theme.spacing(0.25) },
+  rowDescription: { color: theme.palette.text.secondary },
   chips: { display: 'flex', flexWrap: 'wrap', gap: theme.spacing(1) },
   chip: {
     padding: theme.spacing(0.5, 1.5),
@@ -240,10 +244,24 @@ export const PickRow = createComponentImplementation(
   ({ props }) => {
     const classes = useStyles();
     const disabled = useContext(AgentUiDisabled);
-    const label = (
+    const name = (
       <Typography variant="body2" component="span" className={classes.rowLabel}>
         {props.label}
       </Typography>
+    );
+    const label = props.description ? (
+      <span className={classes.rowText}>
+        {name}
+        <Typography
+          variant="body2"
+          component="span"
+          className={classes.rowDescription}
+        >
+          {props.description}
+        </Typography>
+      </span>
+    ) : (
+      name
     );
     // A click sends the suggestion at once, as the user's next message.
     return (

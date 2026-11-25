@@ -27,8 +27,7 @@ export const ReplyCardApi = {
     subtitle: CommonSchemas.DynamicString.optional(),
     summary: CommonSchemas.DynamicString,
     sections: CommonSchemas.ChildList,
-    // Above the choices; "Pick one" when not set, none over a check
-    // authoring chat's only choice.
+    // Above the choices; none when not set (no "Pick one").
     choicesLabel: CommonSchemas.DynamicString.optional(),
     choices: CommonSchemas.ChildList,
     answer: CommonSchemas.ChildList,
@@ -89,11 +88,9 @@ export const ReplyCard = createComponentImplementation(
     // row under the choices.
     const composer = useContext(AgentUiComposerContext);
     const answerInChoices = hasChoices && !!composer;
-    // In a check authoring chat one choice needs no "Pick one" above it;
-    // "Tell me something else" isn't counted, it only points to the box.
-    const choicesLabel =
-      props.choicesLabel ??
-      (composer && props.choices?.length === 1 ? undefined : 'Pick one');
+    // The choices sit right under the question, with no "Pick one" above
+    // them (2026-11-25), whatever their number.
+    const choicesLabel = props.choicesLabel;
     return (
       <Box
         className={cardClasses.card}
@@ -180,9 +177,12 @@ export const LineView = ({
   const classes = useStyles();
   return (
     <Box className={classes.line}>
-      <Typography variant="body2" className={classes.label}>
-        {label}
-      </Typography>
+      {/* A line with no label is just its value, e.g. an area's name. */}
+      {label !== '' && label !== null && label !== undefined && (
+        <Typography variant="body2" className={classes.label}>
+          {label}
+        </Typography>
+      )}
       <Typography variant="body2" className={classes.value}>
         {value}
       </Typography>
